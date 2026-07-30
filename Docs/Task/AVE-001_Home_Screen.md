@@ -1,8 +1,15 @@
 # AVE-001 — Home Screen (v0.5)
 
-Status: Ready
+Status: Implemented
 Priority: Highest
 Sprint: v0.5
+
+> **Corrections applied by PRD v1.1 — this file is historical.**
+> - "Dark theme" below is **superseded**. The theme is retro grey and neutral (D-008).
+> - "Rounded corners / soft shadows" is superseded by flat surfaces (D-008).
+> - The example filename `Landscape.av` is superseded — the native format is
+>   `.ora` / OpenRaster (D-113).
+> - Where this file and `Docs/PRD/AVE_PRD_v1.1.md` disagree, the PRD wins.
 
 ---
 
