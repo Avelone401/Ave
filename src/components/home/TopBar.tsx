@@ -11,7 +11,7 @@ export function TopBar() {
       <div className={styles.controls} aria-hidden="true">
         <span className={styles.control} />
         <span className={styles.control} />
-        <span className={`${styles.control} ${styles.controlClose}`} />
+        <span className={styles.control} />
       </div>
     </header>
   )

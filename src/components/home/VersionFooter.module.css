@@ -1,7 +1,7 @@
 .footer {
   display: flex;
   justify-content: center;
-  padding: var(--ave-spacing-md);
-  font-size: 0.8125rem;
+  padding: var(--ave-space-6);
+  font-size: var(--ave-font-size-sm);
   color: var(--ave-text-muted);
 }

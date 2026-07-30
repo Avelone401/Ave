@@ -17,6 +17,10 @@ type DrawingState = {
   pendingBake: Stroke[]
   tool: Tool
   view: ViewTransform
+  // Bumped by reset() so the canvas layer can notice a fresh document even if
+  // it doesn't unmount, and clear state (base bitmap, fit) that isn't derived
+  // from strokes/redoStack/pendingBake.
+  resetToken: number
 }
 
 type DrawingActions = {
@@ -26,6 +30,7 @@ type DrawingActions = {
   redo: () => void
   clearPendingBake: () => void
   setView: (view: ViewTransform) => void
+  reset: () => void
 }
 
 export type DrawingStore = DrawingState & DrawingActions
@@ -36,6 +41,7 @@ export const useDrawingStore = create<DrawingStore>()((set) => ({
   pendingBake: [],
   tool: 'brush',
   view: { x: 0, y: 0, scale: 1 },
+  resetToken: 0,
 
   setTool: (tool) => set({ tool }),
 
@@ -74,4 +80,13 @@ export const useDrawingStore = create<DrawingStore>()((set) => ({
 
   setView: (view) =>
     set({ view: { ...view, scale: clamp(view.scale, MIN_SCALE, MAX_SCALE) } }),
+
+  reset: () =>
+    set((state) => ({
+      strokes: [],
+      redoStack: [],
+      pendingBake: [],
+      tool: 'brush',
+      resetToken: state.resetToken + 1,
+    })),
 }))

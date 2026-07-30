@@ -48,6 +48,27 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     const strokes = useDrawingStore((state) => state.strokes)
     const pendingBake = useDrawingStore((state) => state.pendingBake)
     const view = useDrawingStore((state) => state.view)
+    const resetToken = useDrawingStore((state) => state.resetToken)
+    const isFirstResetRef = useRef(true)
+
+    function fitToViewport() {
+      const el = viewportRef.current
+      if (!el) return
+      const rect = el.getBoundingClientRect()
+      if (rect.width === 0 || rect.height === 0) return
+      hasFitRef.current = true
+
+      const fitScale = clamp(
+        (Math.min(rect.width, rect.height) * 0.95) / CANVAS_SIZE,
+        MIN_SCALE,
+        MAX_SCALE,
+      )
+      useDrawingStore.getState().setView({
+        x: (rect.width - CANVAS_SIZE * fitScale) / 2,
+        y: (rect.height - CANVAS_SIZE * fitScale) / 2,
+        scale: fitScale,
+      })
+    }
 
     // One-time backing-store setup, sized for device pixel ratio so strokes
     // stay sharp on high-DPI displays.
@@ -71,23 +92,23 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     // Fit the fixed 2048x2048 canvas into whatever viewport we're given, once.
     useLayoutEffect(() => {
       if (hasFitRef.current) return
-      const el = viewportRef.current
-      if (!el) return
-      const rect = el.getBoundingClientRect()
-      if (rect.width === 0 || rect.height === 0) return
-      hasFitRef.current = true
-
-      const fitScale = clamp(
-        (Math.min(rect.width, rect.height) * 0.9) / CANVAS_SIZE,
-        MIN_SCALE,
-        MAX_SCALE,
-      )
-      useDrawingStore.getState().setView({
-        x: (rect.width - CANVAS_SIZE * fitScale) / 2,
-        y: (rect.height - CANVAS_SIZE * fitScale) / 2,
-        scale: fitScale,
-      })
+      fitToViewport()
     }, [])
+
+    // A new document (drawingStore.reset()) bumps resetToken. Runs as a layout
+    // effect — before the passive stroke-redraw effect below — so the base
+    // canvas is already cleared by the time that effect paints, with no flash
+    // of the previous document's baked-in strokes.
+    useLayoutEffect(() => {
+      if (isFirstResetRef.current) {
+        isFirstResetRef.current = false
+        return
+      }
+      baseCanvasRef.current?.getContext('2d')?.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
+      activeCanvasRef.current?.getContext('2d')?.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
+      hasFitRef.current = false
+      fitToViewport()
+    }, [resetToken])
 
     // Committed canvas: redrawn only when the stroke list (or the bake queue)
     // changes, never on a render loop.
@@ -211,6 +232,13 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       activePointerIdRef.current = event.pointerId
 
       const tool = useDrawingStore.getState().tool
+      if (tool === 'eraser') {
+        // The active canvas already shows a full copy of the committed layer
+        // with the erase punched into it (see redrawActiveStroke). If the
+        // committed layer stays visible underneath, its untouched pixels show
+        // straight through that transparent hole — hide it for the drag.
+        committedCanvasRef.current?.classList.add(styles.hidden)
+      }
       const brush = tool === 'brush' ? DEFAULT_BRUSH_CONFIG : DEFAULT_ERASER_CONFIG
       const point: StrokePoint = {
         ...screenToCanvasPoint(event.clientX, event.clientY),
@@ -261,6 +289,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
 
       if (activePointerIdRef.current !== event.pointerId) return
       activePointerIdRef.current = null
+      committedCanvasRef.current?.classList.remove(styles.hidden)
 
       const stroke = currentStrokeRef.current
       currentStrokeRef.current = null

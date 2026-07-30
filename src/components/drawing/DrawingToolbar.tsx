@@ -17,25 +17,27 @@ export function DrawingToolbar({ onExport }: DrawingToolbarProps) {
     <div className={styles.toolbar}>
       <button
         type="button"
-        className={tool === 'brush' ? styles.active : undefined}
+        className={[styles.button, tool === 'brush' && styles.selected].filter(Boolean).join(' ')}
         onClick={() => setTool('brush')}
       >
         Brush
       </button>
       <button
         type="button"
-        className={tool === 'eraser' ? styles.active : undefined}
+        className={[styles.button, tool === 'eraser' && styles.selected]
+          .filter(Boolean)
+          .join(' ')}
         onClick={() => setTool('eraser')}
       >
         Eraser
       </button>
-      <button type="button" onClick={undo} disabled={!canUndo}>
+      <button type="button" className={styles.button} onClick={undo} disabled={!canUndo}>
         Undo
       </button>
-      <button type="button" onClick={redo} disabled={!canRedo}>
+      <button type="button" className={styles.button} onClick={redo} disabled={!canRedo}>
         Redo
       </button>
-      <button type="button" onClick={onExport}>
+      <button type="button" className={styles.button} onClick={onExport}>
         Export PNG
       </button>
     </div>

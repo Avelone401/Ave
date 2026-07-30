@@ -9,9 +9,11 @@ file does not cover.
 
 A lightweight, distraction-free drawing application for fast daily sketching.
 
-**Final product:** iPadOS (SwiftUI), iPad Air 5 (M1) + Apple Pencil 2.
-**Current work:** a browser/Windows prototype in React that validates layout and
-flow. The prototype's UI and canvas code is expected to be thrown away.
+**Product: a Windows desktop application.** iPadOS is deferred, not cancelled.
+
+This changed in PRD v1.2. Earlier documents describe the Windows build as a
+throwaway prototype for an iPad app — that framing is withdrawn. **The code you
+write ships.** It is not scaffolding.
 
 **Mission:** drawing first. Nothing else matters as much.
 
@@ -23,13 +25,16 @@ flow. The prototype's UI and canvas code is expected to be thrown away.
 2. **Rule 002 — One way to do a thing.** No basic/advanced modes. No duplicate
    entry points for the same action.
 3. **Rule 003 — Measure before promising.** No performance claim without a number.
-4. **Do not invent features.** Implement exactly what the current task file
+4. **Rule 004 — No button lies.** Nothing appears in the UI unless it works. No
+   placeholder data, no fake file lists, no controls that do nothing.
+5. **Do not invent features.** Implement exactly what the current task file
    specifies, nothing more.
-5. **Do not implement anything outside the current task.**
-6. **No network, no accounts, no telemetry, no analytics, ever.**
-7. **No animations** except the 0.15 s panel slide.
-8. **No `localStorage` abuse** — panel layout only.
-9. Mockups and screenshots in chat are **not normative**. The PRD wins.
+6. **Do not implement anything outside the current task.**
+7. **No network, no accounts, no telemetry, no analytics, ever.**
+8. **No animations** except the 0.15 s panel slide.
+9. **Every colour, radius, shadow, font and spacing value comes from a token.**
+   No hardcoded style values anywhere.
+10. Mockups and screenshots in chat are **not normative**. The PRD wins.
 
 ---
 
@@ -37,29 +42,46 @@ flow. The prototype's UI and canvas code is expected to be thrown away.
 
 | | |
 |---|---|
-| Milestone | **v0.1 — drawing loop** |
-| Active task | `Docs/Task/AVE-002_Canvas_And_Brush.md` |
-| Completed | AVE-001 Home Screen |
-| Blocked on | nothing |
+| Spec | `Docs/PRD/AVE_PRD_v1.2.md` — v1.0 and v1.1 are history |
+| Milestone | **v0.2 — fixes and the design language** |
+| Active task | `Docs/Task/AVE-002.1_Fixes.md` — **deferred once already, must be done first** |
+| Then | `Docs/Task/AVE-002.2_Brush_Size.md` |
+| Completed | v0.1 — AVE-001 Home Screen · AVE-002 Canvas and Brush |
 
-**v0.1 means:** blank canvas, one brush, eraser, undo/redo, PNG export.
-No layers. No colour picker. No panels. No Focus Mode. No selection.
+> **AVE-002.1 is not optional.** It fixes the eraser live preview, the dead-end
+> New Drawing flow, stroke sharpness, and it establishes the design system that
+> every later milestone inherits. Nothing should be built on top of v0.1 until it
+> lands.
 
-Everything else is a later milestone — see PRD §14.
+Owner-facing plan: `Docs/ROADMAP.md`. How to run it: `Docs/CALISTIRMA.md`.
+
+---
+
+## Version ladder (PRD §14)
+
+```
+v0.2  fixes + design language          ◄ here
+v0.3  Tauri shell — real Windows app
+v0.4  panel system, Focus Mode, menu bar
+v0.5  colour picker + layers
+v0.6  free selection                   ◄ owner's target
+v0.7  brush set     v0.8  .ora + autosave
+v0.9  new document + home screen rebuilt
+v0.10 effects       v1.0  performance, installer, polish
+```
 
 ---
 
 ## Stack
 
 ```
-TypeScript 5.8 · React 19 · Vite 6 · CSS Modules · Zustand 5 · HTML Canvas 2D
+TypeScript 5.8 · React 19 · Vite 6 · CSS Modules · Zustand 5
+HTML Canvas 2D · Tauri 2 (from v0.3)
 ```
 
 No other runtime dependencies without asking. Specifically **not**: Electron,
-Tailwind, component libraries, Fabric.js, Konva (unless a task explicitly calls
-for it), any state library other than Zustand.
-
-Commands:
+Tailwind, component libraries, Fabric.js, Konva, any state library other than
+Zustand.
 
 ```bash
 npm run dev       # dev server
@@ -69,40 +91,53 @@ npm run preview   # preview production build
 
 ---
 
+## Design language (PRD §6 — D-116)
+
+**Modern retro.** Krita's neutral grey discipline with restrained Apple-style
+refinement. Read PRD v1.2 §6 before touching any CSS.
+
+- Fully desaturated greys — R = G = B, no colour cast, ever.
+- Depth from 1 px hairlines. **No Windows 95 bevels** — that direction is
+  withdrawn.
+- One shadow (`--ave-shadow-panel`), on floating panels only.
+- Small radii: 4 px controls, 6 px panels, 10 px dialogs. Nothing is a pill.
+- One accent colour, used only for active tool, selected layer and focus rings.
+- No gradients, no textures, monochrome icons.
+- 4 px spacing grid.
+
+---
+
 ## Folder structure
 
 ```
 Ave/
-├── CLAUDE.md                  ← this file
-├── AGENTS.md
+├── CLAUDE.md · AGENTS.md · AVE Baslat.bat
 ├── Docs/
-│   ├── PRD/AVE_PRD_v1.1.md    ← authoritative spec
-│   └── Task/                  ← one file per task (NOTE: singular "Task")
-├── index.html
+│   ├── PRD/AVE_PRD_v1.2.md    ← authoritative spec
+│   ├── ROADMAP.md · CALISTIRMA.md
+│   └── Task/                  ← one file per task (singular "Task")
 ├── vite.config.ts             ← CSS Modules camelCaseOnly, @/ → src/
 └── src/
     ├── main.tsx               ← bootstrap only
     ├── App.tsx                ← view switch
-    ├── domain/                ← PORTABLE: types & rules, survives the rewrite
-    ├── state/                 ← PORTABLE: Zustand stores
-    ├── components/            ← DISPOSABLE: React UI
-    ├── canvas/                ← DISPOSABLE: render adapter
+    ├── domain/                ← pure data layer: types & rules
+    ├── state/                 ← Zustand stores
+    ├── components/            ← React UI
+    ├── canvas/                ← render adapter
     ├── hooks/
-    └── styles/
+    └── styles/                ← tokens.css is the single source of style values
 ```
 
-**The portable/disposable split matters.** `domain/` and `state/` become the Swift
-model layer later. Keep React types, DOM types and browser APIs out of them.
+`domain/` and `state/` must import nothing from React and nothing from the DOM.
+This is now justified on its own merits — a clean, testable data layer — and it
+happens to keep the deferred iPad option open at no cost.
 
 ---
 
 ## Naming convention
 
-Mirror the future SwiftUI names from day one. The rewrite should be translation,
-not rediscovery.
-
 ```
-CanvasView · ToolPanel · WorkspaceShell · BrushSettingsPanel
+CanvasView · ToolPanel · WorkspaceShell · BrushSettingsPanel · ColorPickerPanel
 WorkspaceState · PanelConfig · DrawingSession · BrushConfig · Stroke
 ```
 
@@ -110,10 +145,9 @@ WorkspaceState · PanelConfig · DrawingSession · BrushConfig · Stroke
 
 ## Architecture facts worth knowing before you write code
 
-**Input separation.** Pencil draws. Finger navigates and touches UI. The finger
-never draws on the canvas. In the browser prototype this maps to
-`PointerEvent.pointerType === 'pen'` vs `'touch'`. Mouse counts as pen in the
-prototype so the app is testable on a desktop.
+**Input separation.** Pen draws, touch navigates, mouse does both. In the browser
+this maps to `PointerEvent.pointerType`: `'pen'` and `'mouse'` draw, `'touch'`
+navigates only.
 
 **Undo is stroke-based, not bitmap-based.** Store `Stroke` objects (point array +
 brush config), never pixel snapshots. Depth 100, session only. A bitmap undo stack
@@ -122,6 +156,10 @@ at 5000×5000 would cost 100 MB per step and break the lightweight principle.
 **Idle means idle.** No `requestAnimationFrame` loop when nothing is changing.
 Render on input, then stop.
 
+**Canvas architecture.** Fixed backing store, CSS transform for pan/zoom. Two
+visible canvases (committed + active) plus one off-DOM base canvas for strokes
+aged out of undo history. Do not make the backing store resolution-dependent.
+
 **8-bit is the default.** 16-bit doubles memory per layer. Never default to it.
 
 **Native file format is OpenRaster (`.ora`)** — a ZIP of per-layer PNGs plus
@@ -129,13 +167,12 @@ Render on input, then stop.
 
 ---
 
-## Panel behaviour (needed from v0.4 onward, not before)
+## Panel behaviour (from v0.4 onward)
 
-Every panel cycles: **Normal → Small (icons, ~30 % opacity) → Hidden**.
-Same rule everywhere, no exceptions. Panels are dismissed by gesture, not by a
-`✕` button.
+Every panel cycles **Normal → Small (icons, ~30 % opacity) → Hidden**. Same rule
+everywhere, no exceptions. Panels are never dismissed with a `✕`.
 
-Focus Mode hides everything except the canvas and one restore button, top-right.
+Focus Mode hides everything except the canvas and one restore control, top-right.
 
 ---
 
@@ -148,17 +185,11 @@ Focus Mode hides everything except the canvas and one restore button, top-right.
 5. Explain every file created and why.
 6. Do not touch future features.
 
-Work on a feature branch, not `main`:
-
-```
-feature/canvas-and-brush
-feature/layers
-feature/color-picker
-```
+Work on a feature branch, not `main`.
 
 ---
 
 ## When in doubt
 
-Ask. Do not guess a product decision — every decision in this project is recorded
-as `D-xxx` in PRD §17, and a decision that is not there has not been made yet.
+Ask. Do not guess a product decision — every decision is recorded as `D-xxx` in
+PRD §17. A decision that is not there has not been made yet.

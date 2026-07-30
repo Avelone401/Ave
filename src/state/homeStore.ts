@@ -1,9 +1,8 @@
 import { create } from 'zustand'
-import { PLACEHOLDER_RECENT_FILES, type RecentFile, type RecentFileId } from '@/domain'
+import type { RecentFile, RecentFileId } from '@/domain'
+import { useDrawingStore } from './drawingStore'
 
-export type AppView = 'home' | 'new-document' | 'drawing'
-
-const MAX_RECENT_FILES = 8
+export type AppView = 'home' | 'drawing'
 
 type HomeState = {
   view: AppView
@@ -25,7 +24,7 @@ export type HomeStore = HomeState & HomeActions
 
 export const useHomeStore = create<HomeStore>()((set, get) => ({
   view: 'home',
-  recentFiles: PLACEHOLDER_RECENT_FILES.slice(0, MAX_RECENT_FILES),
+  recentFiles: [],
   selectedFileId: null,
   openedFileId: null,
 
@@ -47,7 +46,10 @@ export const useHomeStore = create<HomeStore>()((set, get) => ({
     set({ selectedFileId: recentFiles[nextIndex]?.id ?? null })
   },
 
-  openNewDocument: () => set({ view: 'new-document' }),
+  openNewDocument: () => {
+    useDrawingStore.getState().reset()
+    set({ view: 'drawing', openedFileId: null })
+  },
 
   openSelectedFile: () => {
     const { selectedFileId } = get()

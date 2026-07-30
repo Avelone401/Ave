@@ -5,7 +5,7 @@ All agent instructions for this project live in **[`CLAUDE.md`](./CLAUDE.md)**.
 Read that file first, then the task file named in its "Current state" section.
 
 Single source of truth for product decisions:
-**[`Docs/PRD/AVE_PRD_v1.1.md`](./Docs/PRD/AVE_PRD_v1.1.md)**
+**[`Docs/PRD/AVE_PRD_v1.2.md`](./Docs/PRD/AVE_PRD_v1.2.md)**
 
 Short version:
 

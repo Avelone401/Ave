@@ -12,14 +12,7 @@ body,
 
 body {
   margin: 0;
-  font-family:
-    'Segoe UI',
-    system-ui,
-    -apple-system,
-    sans-serif;
   background: var(--ave-bg);
-  color: var(--ave-text);
-  -webkit-font-smoothing: antialiased;
 }
 
 button {
@@ -28,4 +21,14 @@ button {
 
 .root {
   min-height: 100%;
+  font-family: var(--ave-font);
+  font-size: var(--ave-font-size);
+  line-height: var(--ave-line-height);
+  color: var(--ave-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+.focusRing:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ave-accent);
 }

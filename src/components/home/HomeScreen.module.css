@@ -10,13 +10,13 @@
   flex: 1;
   align-items: center;
   justify-content: center;
-  padding: var(--ave-spacing-xl) var(--ave-spacing-md);
+  padding: var(--ave-space-8) var(--ave-space-6);
 }
 
 .content {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--ave-spacing-xl);
+  gap: var(--ave-space-8);
   width: min(960px, 100%);
 }

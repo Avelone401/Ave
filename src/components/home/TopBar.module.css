@@ -2,45 +2,40 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: var(--ave-top-bar-height);
-  padding: 0 var(--ave-spacing-md);
-  background: var(--ave-bg);
+  height: var(--ave-titlebar-height);
+  padding: 0 var(--ave-space-6);
+  background: var(--ave-surface);
+  border-bottom: 1px solid var(--ave-border);
 }
 
 .leading {
   display: flex;
   align-items: center;
-  gap: var(--ave-spacing-sm);
+  gap: var(--ave-space-4);
 }
 
 .logo {
   width: 20px;
   height: 20px;
-  border-radius: 6px;
+  border-radius: var(--ave-radius-sm);
   background: var(--ave-surface-raised);
-  box-shadow: var(--ave-shadow);
 }
 
 .projectName {
-  font-size: 0.9375rem;
+  font-size: var(--ave-font-size);
   font-weight: 500;
   color: var(--ave-text);
-  letter-spacing: 0.01em;
 }
 
 .controls {
   display: flex;
   align-items: center;
-  gap: var(--ave-spacing-xs);
+  gap: var(--ave-space-2);
 }
 
 .control {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: var(--ave-surface-raised);
-}
-
-.controlClose {
-  background: #5a3a3a;
+  background: var(--ave-border-strong);
 }

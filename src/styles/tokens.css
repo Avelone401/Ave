@@ -1,19 +1,46 @@
 :root {
-  --ave-bg: #141414;
-  --ave-surface: #1e1e1e;
-  --ave-surface-raised: #262626;
-  --ave-text: #ececec;
-  --ave-text-muted: #8a8a8a;
-  --ave-accent: #ececec;
-  --ave-shadow: 0 8px 24px rgb(0 0 0 / 35%);
-  --ave-radius-sm: 8px;
-  --ave-radius-md: 12px;
-  --ave-radius-lg: 16px;
-  --ave-spacing-xs: 8px;
-  --ave-spacing-sm: 16px;
-  --ave-spacing-md: 24px;
-  --ave-spacing-lg: 40px;
-  --ave-spacing-xl: 64px;
-  --ave-top-bar-height: 48px;
-  --ave-selection-ring: 0 0 0 2px rgb(236 236 236 / 35%);
+  /* Surfaces — fully desaturated, no colour cast */
+  --ave-bg: #7a7a7a; /* area around the canvas */
+  --ave-surface: #d6d6d6; /* panels, toolbars, menu bar */
+  --ave-surface-raised: #e4e4e4; /* buttons and inputs at rest */
+  --ave-surface-sunken: #c2c2c2; /* pressed and active states */
+  --ave-surface-overlay: #ebebeb; /* floating panel bodies */
+
+  /* Borders — hairlines, not bevels */
+  --ave-border: #a8a8a8;
+  --ave-border-strong: #8c8c8c;
+  --ave-border-subtle: #c9c9c9;
+
+  /* Text */
+  --ave-text: #232323;
+  --ave-text-muted: #616161;
+  --ave-text-disabled: #9a9a9a;
+
+  /* The only colour in the interface */
+  --ave-accent: #5b8fb9;
+  --ave-accent-text: #ffffff;
+
+  /* Apple-side refinement — small radii, one soft shadow */
+  --ave-radius-sm: 4px;
+  --ave-radius-md: 6px;
+  --ave-radius-lg: 10px;
+  --ave-shadow-panel:
+    0 2px 10px rgb(0 0 0 / 16%),
+    0 0 0 1px rgb(0 0 0 / 6%);
+
+  /* Typography */
+  --ave-font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --ave-font-size: 13px;
+  --ave-font-size-sm: 12px;
+  --ave-line-height: 1.45;
+
+  /* 4 px spacing grid */
+  --ave-space-1: 4px;
+  --ave-space-2: 8px;
+  --ave-space-3: 12px;
+  --ave-space-4: 16px;
+  --ave-space-6: 24px;
+  --ave-space-8: 32px;
+
+  --ave-titlebar-height: 32px;
 }

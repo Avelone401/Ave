@@ -56,6 +56,11 @@ action. If a tool exists in the left panel, it does not also exist in a menu.
 Any performance or capacity claim in this document must be backed by a number
 that has been calculated or measured. See §12.
 
+**Rule 004 — No button lies.**
+Nothing appears in the interface unless it works. No placeholder data, no fake
+file lists, no controls that do nothing when pressed. If a feature is not
+implemented yet, it is not visible yet.
+
 ---
 
 ## 4. Interaction Model
@@ -388,15 +393,21 @@ A build that misses these is not shippable, regardless of feature completeness.
 
 ## 13. Platform Strategy
 
-### 13.1 The Windows prototype is an interactive specification (D-111)
+### 13.1 The prototype is an interactive specification (D-111, amended)
 
-The browser/Windows prototype validates **layout and flow only**.
+The browser prototype validates **layout and flow**.
 
-It does **not** validate — and no effort will be spent trying to make it validate:
-- brush engine behaviour
-- pressure and tilt response
-- input latency
-- pencil feel
+**Amendment (2026-07-31):** the prototype is served over the local network and
+opened in Safari on the iPad. iOS Safari exposes Apple Pencil pressure and tilt
+through Pointer Events, so the prototype *can* be used to evaluate pressure
+response, the pencil/finger split (§4.1) and palm rejection on the real device.
+
+It still does **not** validate, and no effort will be spent making it validate:
+- brush engine architecture
+- input latency at the 120 Hz level
+- absolute pencil feel against a native app
+
+See `Docs/CALISTIRMA.md` for how to run it on the iPad.
 
 **Nothing that depends on the final brush engine architecture is written in the
 prototype.** All prototype UI and canvas code is expected to be discarded.
@@ -428,21 +439,35 @@ The first goal is a **working application**, not a complete one.
 
 | Milestone | Contents | Task |
 |---|---|---|
-| **v0.1** | Blank canvas · one brush · eraser · undo/redo · PNG export. No layers, no colour picker, no panels. | AVE-002 |
-| v0.2 | Layers + layer panel | AVE-003 |
-| v0.3 | Colour picker (§6.4) | AVE-004 |
-| v0.4 | Panel system, three-level states, Focus Mode | AVE-005 |
-| v0.5 | Home screen + New Document, wired to the real canvas | AVE-001 ✅ / AVE-006 |
-| v0.6 | Free selection + context panel | AVE-007 |
-| v0.7 | Full brush set + brush settings | AVE-008 |
+| **v0.1** | Blank canvas · one brush · eraser · undo/redo · PNG export · brush size | AVE-002 ✅ / AVE-002.1 / AVE-002.2 |
+| v0.2 | Colour picker (§6.4) + full brush set | AVE-003 |
+| v0.3 | Layers + layer panel | AVE-004 |
+| v0.4 | `.ora` read/write · PNG/JPG export · autosave | AVE-005 |
+| v0.5 | New Document dialog + home screen rebuilt on real files | AVE-006 |
+| v0.6 | Panel system, three-level states, Focus Mode, menu bar, quick menu | AVE-007 |
+| v0.7 | Free selection + context panel | AVE-008 |
 | v0.8 | Effects | AVE-009 |
-| v0.9 | `.ora` read/write | AVE-010 |
-| **v1.0** | iPadOS SwiftUI implementation | — |
+| v0.9 | Performance measurement against §12 · polish | AVE-010 |
+| **v1.0** | iPadOS — see OQ-5 | — |
 
-**Why the drawing loop comes first:** the riskiest and most instructive part of a
-drawing application is the stroke pipeline. Perfecting the panel system before a
-single line can be drawn risks discovering that the drawing feel is wrong after
-everything around it has already been built.
+**Ordering rationale** (revised after the first hands-on test of v0.1):
+
+- **Drawing loop first.** The stroke pipeline is the riskiest and most instructive
+  part of a drawing application. Perfecting the panel system before a single line
+  can be drawn risks discovering the drawing feel is wrong after everything around
+  it has already been built.
+- **Colour and brushes before layers.** A single black brush is not something the
+  owner will use daily. Daily use is the only source of real feedback, so reaching
+  it early is worth more than architectural tidiness.
+- **Saving before the home screen.** The home screen lists recent files. Until
+  saving exists there are no real files to list, and building it earlier forces
+  placeholder data — a Rule 004 violation. AVE-001 shipped with exactly that
+  problem and has to be rebuilt.
+- **Panel system late.** Panel behaviour cannot be designed without knowing what
+  goes inside the panels. Building it before the colour, layer and brush panels
+  exist means arranging empty boxes.
+
+See `Docs/ROADMAP.md` for the owner-facing version with effort estimates.
 
 ---
 
@@ -467,7 +492,8 @@ accounts · advertising · telemetry · network requirements
 | OQ-1 | Panel title bar style — flat Windows 95 vs. softened | Separate session |
 | OQ-2 | Brush engine: PencilKit vs. Metal | Deferred to iPadOS stage (D-112) |
 | OQ-3 | Repository visibility and licence | Private for now; revisit before release |
-| OQ-4 | iPad menu bar ergonomics — is tap-on-title enough? | Revisit after v0.4 |
+| OQ-4 | iPad menu bar ergonomics — is tap-on-title enough? | Revisit after v0.6 |
+| OQ-5 | **How is v1.0 delivered?** PWA on iPad (no Mac needed) vs. native SwiftUI (requires a Mac and an Apple Developer account) vs. PWA first and native later | **Must be answered by v0.9.** Current recommendation: PWA first. See `Docs/ROADMAP.md` |
 
 ---
 

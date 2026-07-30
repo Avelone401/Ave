@@ -5,7 +5,8 @@
 **Milestone:** v0.1 — the drawing loop
 **Branch:** `feature/canvas-and-brush`
 **Depends on:** AVE-001 (done)
-**Spec:** `Docs/PRD/AVE_PRD_v1.1.md` §4, §11, §13
+**Spec:** `Docs/PRD/AVE_PRD_v1.2.md` §4, §12, §13
+**Status note:** shipped. Superseded in places by AVE-002.1.
 **Read first:** `CLAUDE.md`
 
 ---

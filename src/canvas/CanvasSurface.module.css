@@ -15,7 +15,7 @@
   height: 2048px;
   background: #ffffff;
   transform-origin: 0 0;
-  box-shadow: var(--ave-shadow);
+  box-shadow: var(--ave-shadow-panel);
 }
 
 .canvas {
@@ -24,4 +24,8 @@
   width: 2048px;
   height: 2048px;
   display: block;
+}
+
+.hidden {
+  visibility: hidden;
 }
