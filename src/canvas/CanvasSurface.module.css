@@ -1,0 +1,27 @@
+.viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  touch-action: none;
+  background: var(--ave-bg);
+}
+
+.stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2048px;
+  height: 2048px;
+  background: #ffffff;
+  transform-origin: 0 0;
+  box-shadow: var(--ave-shadow);
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 2048px;
+  height: 2048px;
+  display: block;
+}

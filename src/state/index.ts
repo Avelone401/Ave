@@ -1,3 +1,5 @@
 export { useWorkspaceStore } from './workspaceStore'
 export { useHomeStore } from './homeStore'
 export type { HomeStore, AppView } from './homeStore'
+export { useDrawingStore } from './drawingStore'
+export type { DrawingStore } from './drawingStore'

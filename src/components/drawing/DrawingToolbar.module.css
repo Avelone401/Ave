@@ -1,0 +1,37 @@
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--ave-spacing-xs);
+  height: var(--ave-top-bar-height);
+  padding: 0 var(--ave-spacing-sm);
+  background: var(--ave-surface);
+  border-bottom: 1px solid var(--ave-surface-raised);
+  flex-shrink: 0;
+}
+
+.toolbar button {
+  padding: var(--ave-spacing-xs) var(--ave-spacing-sm);
+  border: none;
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  color: var(--ave-text);
+  cursor: pointer;
+}
+
+.toolbar button:hover {
+  background: #2c2c2c;
+}
+
+.toolbar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.toolbar button:focus-visible {
+  outline: none;
+  box-shadow: var(--ave-selection-ring);
+}
+
+.active {
+  box-shadow: var(--ave-selection-ring);
+}

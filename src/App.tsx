@@ -1,10 +1,6 @@
 import { useHomeStore } from '@/state'
 import { useHomeKeyboardShortcuts } from '@/hooks/useHomeKeyboardShortcuts'
-import {
-  DrawingPlaceholder,
-  HomeScreen,
-  NewDocumentPlaceholder,
-} from '@/components'
+import { DrawingView, HomeScreen, NewDocumentPlaceholder } from '@/components'
 import styles from '@/styles/global.module.css'
 
 export default function App() {
@@ -16,7 +12,7 @@ export default function App() {
     <div className={styles.root}>
       {view === 'home' && <HomeScreen />}
       {view === 'new-document' && <NewDocumentPlaceholder />}
-      {view === 'drawing' && <DrawingPlaceholder />}
+      {view === 'drawing' && <DrawingView />}
     </div>
   )
 }
