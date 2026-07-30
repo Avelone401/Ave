@@ -1,0 +1,38 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ave-spacing-md);
+  width: min(960px, 100%);
+}
+
+.headerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ave-spacing-md);
+}
+
+.heading {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--ave-text-muted);
+}
+
+.futureHook {
+  flex: 1;
+  max-width: 280px;
+  height: 32px;
+}
+
+.scrollArea {
+  overflow-x: auto;
+  padding-bottom: var(--ave-spacing-xs);
+}
+
+.list {
+  display: flex;
+  gap: var(--ave-spacing-md);
+  width: max-content;
+  min-width: 100%;
+}

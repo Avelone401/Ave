@@ -1,0 +1,43 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ave-spacing-xs);
+  width: 320px;
+  height: 180px;
+  padding: var(--ave-spacing-md);
+  border: none;
+  border-radius: var(--ave-radius-lg);
+  background: var(--ave-surface-raised);
+  box-shadow: var(--ave-shadow);
+  color: var(--ave-text);
+  cursor: pointer;
+  text-align: center;
+}
+
+.card:hover {
+  background: #2c2c2c;
+}
+
+.card:focus-visible {
+  outline: none;
+  box-shadow: var(--ave-shadow), var(--ave-selection-ring);
+}
+
+.icon {
+  font-size: 2rem;
+  font-weight: 300;
+  line-height: 1;
+  color: var(--ave-text);
+}
+
+.title {
+  font-size: 1.125rem;
+  font-weight: 500;
+}
+
+.subtitle {
+  font-size: 0.875rem;
+  color: var(--ave-text-muted);
+}

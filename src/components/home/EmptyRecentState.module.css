@@ -1,0 +1,19 @@
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ave-spacing-xs);
+  padding: var(--ave-spacing-lg) 0;
+  text-align: center;
+}
+
+.title {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--ave-text);
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--ave-text-muted);
+}

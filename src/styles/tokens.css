@@ -1,0 +1,19 @@
+:root {
+  --ave-bg: #141414;
+  --ave-surface: #1e1e1e;
+  --ave-surface-raised: #262626;
+  --ave-text: #ececec;
+  --ave-text-muted: #8a8a8a;
+  --ave-accent: #ececec;
+  --ave-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+  --ave-radius-sm: 8px;
+  --ave-radius-md: 12px;
+  --ave-radius-lg: 16px;
+  --ave-spacing-xs: 8px;
+  --ave-spacing-sm: 16px;
+  --ave-spacing-md: 24px;
+  --ave-spacing-lg: 40px;
+  --ave-spacing-xl: 64px;
+  --ave-top-bar-height: 48px;
+  --ave-selection-ring: 0 0 0 2px rgb(236 236 236 / 35%);
+}

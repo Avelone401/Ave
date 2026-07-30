@@ -1,0 +1,46 @@
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--ave-top-bar-height);
+  padding: 0 var(--ave-spacing-md);
+  background: var(--ave-bg);
+}
+
+.leading {
+  display: flex;
+  align-items: center;
+  gap: var(--ave-spacing-sm);
+}
+
+.logo {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--ave-surface-raised);
+  box-shadow: var(--ave-shadow);
+}
+
+.projectName {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--ave-text);
+  letter-spacing: 0.01em;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--ave-spacing-xs);
+}
+
+.control {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ave-surface-raised);
+}
+
+.controlClose {
+  background: #5a3a3a;
+}

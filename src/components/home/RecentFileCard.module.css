@@ -1,0 +1,50 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 180px;
+  padding: var(--ave-spacing-sm);
+  border: none;
+  border-radius: var(--ave-radius-md);
+  background: var(--ave-surface-raised);
+  box-shadow: var(--ave-shadow);
+  color: var(--ave-text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.card:hover {
+  background: #2c2c2c;
+}
+
+.card:focus-visible,
+.selected {
+  outline: none;
+  box-shadow: var(--ave-shadow), var(--ave-selection-ring);
+}
+
+.thumbnail {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--ave-radius-sm);
+  margin-bottom: var(--ave-spacing-sm);
+}
+
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.filename {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meta {
+  font-size: 0.8125rem;
+  color: var(--ave-text-muted);
+}

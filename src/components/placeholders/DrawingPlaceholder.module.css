@@ -1,0 +1,48 @@
+.screen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  background: var(--ave-bg);
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ave-spacing-sm);
+  text-align: center;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 500;
+  color: var(--ave-text);
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--ave-text-muted);
+}
+
+.backButton {
+  margin-top: var(--ave-spacing-sm);
+  padding: var(--ave-spacing-xs) var(--ave-spacing-sm);
+  border: none;
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  box-shadow: var(--ave-shadow);
+  color: var(--ave-text);
+  cursor: pointer;
+}
+
+.backButton:hover {
+  background: #2c2c2c;
+}
+
+.backButton:focus-visible {
+  outline: none;
+  box-shadow: var(--ave-shadow), var(--ave-selection-ring);
+}
