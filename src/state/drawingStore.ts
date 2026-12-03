@@ -10,14 +10,19 @@ import {
   hsvToHex,
   type BlendMode,
   type BrushConfig,
+  type CanvasOp,
+  type CutoutPayload,
   type HsvColor,
   type Layer,
+  type SelectionMode,
+  type SelectionState,
+  type SelectionTransform,
   type Stroke,
   type Tool,
   type ViewTransform,
 } from '@/domain'
 
-const MAX_STROKES = 100
+const MAX_OPS = 100
 const MIN_SCALE = 0.1
 const MAX_SCALE = 8
 
@@ -35,12 +40,19 @@ function isHsvLike(value: unknown): value is HsvColor {
   )
 }
 
+function opBelongsOnlyToLayer(op: CanvasOp, layerId: string): boolean {
+  if (op.kind === 'separate-layer') {
+    return op.sourceLayerId === layerId && op.targetLayerId === layerId
+  }
+  return op.layerId === layerId
+}
+
 type DrawingState = {
-  strokes: Stroke[]
-  redoStack: Stroke[]
-  // Strokes shifted out of `strokes` by the 100-stroke cap, waiting for the
-  // canvas layer to bake them into its base bitmap. Plain data — no DOM here.
-  pendingBake: Stroke[]
+  ops: CanvasOp[]
+  redoStack: CanvasOp[]
+  // Operations shifted out of `ops` by the 100-step undo cap, waiting to be
+  // baked into per-layer base bitmaps. Plain data — no DOM here.
+  pendingBake: CanvasOp[]
   tool: Tool
   brushConfig: BrushConfig
   eraserConfig: BrushConfig
@@ -49,10 +61,11 @@ type DrawingState = {
   layers: Layer[]
   activeLayerId: string
   nextLayerNumber: number
+  selection: SelectionState | null
+  clipboard: CutoutPayload | null
   view: ViewTransform
   // Bumped by reset() so the canvas layer can notice a fresh document even if
-  // it doesn't unmount, and clear state (base bitmaps, fit) that isn't derived
-  // from strokes/redoStack/pendingBake.
+  // it doesn't unmount, and clear state (base bitmaps, fit) not derived from ops.
   resetToken: number
 }
 
@@ -65,7 +78,7 @@ type DrawingActions = {
   resetCurrentToOriginal: () => void
   hydrateColors: (current?: HsvColor, original?: HsvColor) => void
   setActiveLayer: (id: string) => void
-  addLayer: () => void
+  addLayer: () => string
   deleteLayer: (id: string) => void
   renameLayer: (id: string, name: string) => void
   toggleLayerVisibility: (id: string) => void
@@ -74,6 +87,13 @@ type DrawingActions = {
   setLayerBlendMode: (id: string, blendMode: BlendMode) => void
   reorderLayer: (fromIndex: number, toIndex: number) => void
   moveActiveLayer: (delta: -1 | 1) => void
+  setSelection: (selection: SelectionState | null) => void
+  clearSelection: () => void
+  setSelectionMode: (mode: SelectionMode) => void
+  updateSelectionTransform: (patch: Partial<SelectionTransform>) => void
+  flipSelectionHorizontal: () => void
+  setClipboard: (cutout: CutoutPayload | null) => void
+  commitOp: (op: CanvasOp) => void
   commitStroke: (stroke: Stroke) => void
   undo: () => void
   redo: () => void
@@ -86,8 +106,8 @@ export type DrawingStore = DrawingState & DrawingActions
 
 const INITIAL_LAYER = createDefaultLayer(1)
 
-export const useDrawingStore = create<DrawingStore>()((set) => ({
-  strokes: [],
+export const useDrawingStore = create<DrawingStore>()((set, get) => ({
+  ops: [],
   redoStack: [],
   pendingBake: [],
   tool: 'brush',
@@ -98,6 +118,8 @@ export const useDrawingStore = create<DrawingStore>()((set) => ({
   layers: [INITIAL_LAYER],
   activeLayerId: INITIAL_LAYER.id,
   nextLayerNumber: 2,
+  selection: null,
+  clipboard: null,
   view: { x: 0, y: 0, scale: 1 },
   resetToken: 0,
 
@@ -105,7 +127,7 @@ export const useDrawingStore = create<DrawingStore>()((set) => ({
 
   setToolSize: (size) =>
     set((state) => {
-      if (!Number.isFinite(size)) return state
+      if (!Number.isFinite(size) || state.tool === 'select') return state
       const clamped = clampBrushSize(size)
       if (state.tool === 'brush') {
         return { brushConfig: { ...state.brushConfig, size: clamped } }
@@ -173,22 +195,23 @@ export const useDrawingStore = create<DrawingStore>()((set) => ({
       return { activeLayerId: id }
     }),
 
-  addLayer: () =>
-    set((state) => {
-      const newLayer = createDefaultLayer(state.nextLayerNumber)
-      const activeIndex = state.layers.findIndex((l) => l.id === state.activeLayerId)
-      const insertAt = activeIndex >= 0 ? activeIndex + 1 : state.layers.length
-      const layers = [
-        ...state.layers.slice(0, insertAt),
-        newLayer,
-        ...state.layers.slice(insertAt),
-      ]
-      return {
-        layers,
-        activeLayerId: newLayer.id,
-        nextLayerNumber: state.nextLayerNumber + 1,
-      }
-    }),
+  addLayer: () => {
+    const state = get()
+    const newLayer = createDefaultLayer(state.nextLayerNumber)
+    const activeIndex = state.layers.findIndex((l) => l.id === state.activeLayerId)
+    const insertAt = activeIndex >= 0 ? activeIndex + 1 : state.layers.length
+    const layers = [
+      ...state.layers.slice(0, insertAt),
+      newLayer,
+      ...state.layers.slice(insertAt),
+    ]
+    set({
+      layers,
+      activeLayerId: newLayer.id,
+      nextLayerNumber: state.nextLayerNumber + 1,
+    })
+    return newLayer.id
+  },
 
   deleteLayer: (id) =>
     set((state) => {
@@ -203,9 +226,10 @@ export const useDrawingStore = create<DrawingStore>()((set) => ({
       return {
         layers,
         activeLayerId,
-        strokes: state.strokes.filter((s) => s.layerId !== id),
-        redoStack: state.redoStack.filter((s) => s.layerId !== id),
-        pendingBake: state.pendingBake.filter((s) => s.layerId !== id),
+        selection: state.selection?.layerId === id ? null : state.selection,
+        ops: state.ops.filter((op) => !opBelongsOnlyToLayer(op, id)),
+        redoStack: state.redoStack.filter((op) => !opBelongsOnlyToLayer(op, id)),
+        pendingBake: state.pendingBake.filter((op) => !opBelongsOnlyToLayer(op, id)),
       }
     }),
 
@@ -277,23 +301,62 @@ export const useDrawingStore = create<DrawingStore>()((set) => ({
       return { layers }
     }),
 
-  commitStroke: (stroke) =>
+  setSelection: (selection) => set({ selection }),
+
+  clearSelection: () => set({ selection: null }),
+
+  setSelectionMode: (mode) =>
     set((state) => {
-      const strokes = [...state.strokes, stroke]
+      if (!state.selection) return state
+      return { selection: { ...state.selection, mode } }
+    }),
+
+  updateSelectionTransform: (patch) =>
+    set((state) => {
+      if (!state.selection) return state
+      return {
+        selection: {
+          ...state.selection,
+          transform: { ...state.selection.transform, ...patch },
+        },
+      }
+    }),
+
+  flipSelectionHorizontal: () =>
+    set((state) => {
+      if (!state.selection) return state
+      return {
+        selection: {
+          ...state.selection,
+          transform: {
+            ...state.selection.transform,
+            scaleX: -state.selection.transform.scaleX,
+          },
+        },
+      }
+    }),
+
+  setClipboard: (clipboard) => set({ clipboard }),
+
+  commitOp: (op) =>
+    set((state) => {
+      const ops = [...state.ops, op]
       let pendingBake = state.pendingBake
-      if (strokes.length > MAX_STROKES) {
-        const baked = strokes.shift()
+      if (ops.length > MAX_OPS) {
+        const baked = ops.shift()
         if (baked) pendingBake = [...pendingBake, baked]
       }
-      return { strokes, redoStack: [], pendingBake }
+      return { ops, redoStack: [], pendingBake }
     }),
+
+  commitStroke: (stroke) => get().commitOp({ ...stroke, kind: 'stroke' }),
 
   undo: () =>
     set((state) => {
-      if (state.strokes.length === 0) return state
-      const undone = state.strokes[state.strokes.length - 1]
+      if (state.ops.length === 0) return state
+      const undone = state.ops[state.ops.length - 1]
       return {
-        strokes: state.strokes.slice(0, -1),
+        ops: state.ops.slice(0, -1),
         redoStack: [...state.redoStack, undone],
       }
     }),
@@ -303,7 +366,7 @@ export const useDrawingStore = create<DrawingStore>()((set) => ({
       if (state.redoStack.length === 0) return state
       const restored = state.redoStack[state.redoStack.length - 1]
       return {
-        strokes: [...state.strokes, restored],
+        ops: [...state.ops, restored],
         redoStack: state.redoStack.slice(0, -1),
       }
     }),
@@ -317,13 +380,14 @@ export const useDrawingStore = create<DrawingStore>()((set) => ({
     set((state) => {
       const freshLayer = createDefaultLayer(1)
       return {
-        strokes: [],
+        ops: [],
         redoStack: [],
         pendingBake: [],
         tool: 'brush',
         layers: [freshLayer],
         activeLayerId: freshLayer.id,
         nextLayerNumber: 2,
+        selection: null,
         resetToken: state.resetToken + 1,
       }
     }),

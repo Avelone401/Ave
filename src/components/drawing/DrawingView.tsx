@@ -2,10 +2,14 @@ import { useMemo, useRef } from 'react'
 import { useDrawingShortcuts } from '@/hooks/useDrawingShortcuts'
 import { CanvasSurface, type CanvasSurfaceHandle } from '@/canvas'
 import { useHomeStore, useWorkspaceStore } from '@/state'
-import { FocusModeRestoreButton } from '../panels/FocusModeRestoreButton'
 import { ColorPickerPanel } from '../panels/ColorPickerPanel'
+import { FocusModeRestoreButton } from '../panels/FocusModeRestoreButton'
 import { LayersPanel } from '../panels/LayersPanel'
 import { QuickMenu } from '../panels/QuickMenu'
+import {
+  SelectionContextPanel,
+  type SelectionContextActions,
+} from '../panels/SelectionContextPanel'
 import { ToolPanel } from '../panels/ToolPanel'
 import { type DrawingMenuActions } from '../window/MenuBar'
 import { TitleBar } from '../window/TitleBar'
@@ -26,11 +30,35 @@ export function DrawingView() {
       onZoomOut: () => canvasRef.current?.zoomOut(),
       onResetZoom: () => canvasRef.current?.resetZoom(),
       onFitView: () => canvasRef.current?.fitToViewport(),
+      onCut: () => canvasRef.current?.cutSelection(),
+      onCopy: () => canvasRef.current?.copySelection(),
+      onPaste: () => canvasRef.current?.pasteClipboard(),
+      onDeleteSelection: () => canvasRef.current?.deleteSelection(),
+      onDeselect: () => canvasRef.current?.applySelectionTransform(),
     }),
     [openNewDocument],
   )
 
-  useDrawingShortcuts(menuActions)
+  const selectionActions = useMemo<SelectionContextActions>(
+    () => ({
+      onStartMode: (mode) => canvasRef.current?.startSelectionMode(mode),
+      onCut: () => canvasRef.current?.cutSelection(),
+      onCopy: () => canvasRef.current?.copySelection(),
+      onPaste: () => canvasRef.current?.pasteClipboard(),
+      onDelete: () => canvasRef.current?.deleteSelection(),
+      onSeparateLayer: () => canvasRef.current?.separateSelectionToNewLayer(),
+      onCopyToNewLayer: () => canvasRef.current?.copySelectionToNewLayer(),
+      onFlip: () => canvasRef.current?.flipSelection(),
+      onApply: () => canvasRef.current?.applySelectionTransform(),
+    }),
+    [],
+  )
+
+  useDrawingShortcuts({
+    ...menuActions,
+    onApplySelection: () => canvasRef.current?.applySelectionTransform(),
+    onCancelSelection: () => canvasRef.current?.cancelSelection(),
+  })
 
   return (
     <div className={styles.shell}>
@@ -44,6 +72,7 @@ export function DrawingView() {
         ) : (
           <>
             <ToolPanel containerRef={workspaceRef} />
+            <SelectionContextPanel containerRef={workspaceRef} actions={selectionActions} />
             <LayersPanel containerRef={workspaceRef} />
             <ColorPickerPanel containerRef={workspaceRef} />
             <QuickMenu containerRef={workspaceRef} />

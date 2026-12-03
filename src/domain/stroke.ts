@@ -1,25 +1,85 @@
+import type { SelectionPoint, SelectionTransform } from './selection'
+
 export interface StrokePoint {
   x: number // canvas space, not screen space
   y: number
   pressure: number // 0..1, default 0.5 when unsupported
 }
 
-export type Tool = 'brush' | 'eraser'
+export type Tool = 'brush' | 'eraser' | 'select'
 
 export interface BrushConfig {
   size: number // px at 100% zoom
   opacity: number // 0..1
   softness: number // 0..1
-  color: string // '#000000' for v0.1
+  color: string // '#000000' default
 }
 
 export interface Stroke {
   id: string
   layerId: string
-  tool: Tool
+  tool: 'brush' | 'eraser'
   brush: BrushConfig
   points: StrokePoint[]
 }
+
+export type StrokeOp = Stroke & { kind: 'stroke' }
+
+export type ClearPolygonOp = {
+  kind: 'clear-polygon'
+  id: string
+  layerId: string
+  polygon: SelectionPoint[]
+}
+
+export type StampCutoutOp = {
+  kind: 'stamp-cutout'
+  id: string
+  layerId: string
+  cutoutId: string
+  width: number
+  height: number
+  pixels: Uint8ClampedArray
+  x: number // center x in canvas space
+  y: number // center y in canvas space
+  transform: SelectionTransform
+}
+
+export type TransformSelectionOp = {
+  kind: 'transform-selection'
+  id: string
+  layerId: string
+  clearPolygon: SelectionPoint[]
+  cutoutId: string
+  width: number
+  height: number
+  pixels: Uint8ClampedArray
+  originX: number
+  originY: number
+  transform: SelectionTransform
+}
+
+export type SeparateLayerOp = {
+  kind: 'separate-layer'
+  id: string
+  sourceLayerId: string
+  targetLayerId: string
+  clearPolygon: SelectionPoint[]
+  cutoutId: string
+  width: number
+  height: number
+  pixels: Uint8ClampedArray
+  x: number // center x in canvas space
+  y: number // center y in canvas space
+  transform: SelectionTransform
+}
+
+export type CanvasOp =
+  | StrokeOp
+  | ClearPolygonOp
+  | StampCutoutOp
+  | TransformSelectionOp
+  | SeparateLayerOp
 
 export const MIN_BRUSH_SIZE = 1
 export const MAX_BRUSH_SIZE = 200

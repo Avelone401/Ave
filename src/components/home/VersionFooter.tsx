@@ -3,7 +3,7 @@ import styles from './VersionFooter.module.css'
 export function VersionFooter() {
   return (
     <footer className={styles.footer}>
-      <span>Ave v0.5</span>
+      <span>Ave v0.6</span>
     </footer>
   )
 }

@@ -34,3 +34,34 @@
   height: 2048px;
   display: block;
 }
+
+.selectionOverlay {
+  position: absolute;
+  inset: 0;
+  width: 2048px;
+  height: 2048px;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.lassoBase {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.lassoDash {
+  fill: none;
+  stroke: #232323;
+  stroke-width: 1.5px;
+  stroke-dasharray: 5 5;
+  vector-effect: non-scaling-stroke;
+}
+
+.transformBox {
+  fill: none;
+  stroke: var(--ave-accent);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}

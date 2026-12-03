@@ -4,10 +4,31 @@ import {
   useImperativeHandle,
   useLayoutEffect,
   useRef,
+  useState,
 } from 'react'
-import { useDrawingStore } from '@/state'
+import {
+  DEFAULT_SELECTION_TRANSFORM,
+  computePolygonBounds,
+  createRectPolygon,
+  isIdentityTransform,
+  pointInSelectionBounds,
+  simplifyPolygon,
+  type CanvasOp,
+  type CutoutPayload,
+  type SelectionMode,
+  type SelectionPoint,
+  type SelectionState,
+  type Stroke,
+  type StrokePoint,
+  type ViewTransform,
+} from '@/domain'
 import { savePng } from '@/platform/files'
-import type { Stroke, StrokePoint, ViewTransform } from '@/domain'
+import { useDrawingStore, useWorkspaceStore } from '@/state'
+import {
+  extractCutoutFromCanvas,
+  renderCutoutPreview,
+  renderLayerOp,
+} from './renderOp'
 import { renderStroke } from './renderStroke'
 import styles from './CanvasSurface.module.css'
 
@@ -35,8 +56,25 @@ function disposeCanvasMap(map: Map<string, HTMLCanvasElement>) {
   map.clear()
 }
 
+function makeOpId(prefix: string) {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+}
+
 type TouchPoint = { x: number; y: number }
 type TouchGesture = { midpoint: TouchPoint; distance: number }
+type TransformDragState = {
+  pointerId: number
+  mode: Exclude<SelectionMode, 'idle'>
+  startCanvas: SelectionPoint
+  center: SelectionPoint
+  startTx: number
+  startTy: number
+  startScaleX: number
+  startScaleY: number
+  startDist: number
+  startRotation: number
+  startAngle: number
+}
 
 export type CanvasSurfaceHandle = {
   exportPng: () => void
@@ -44,6 +82,16 @@ export type CanvasSurfaceHandle = {
   zoomOut: () => void
   resetZoom: () => void
   fitToViewport: () => void
+  startSelectionMode: (mode: SelectionMode) => void
+  flipSelection: () => void
+  applySelectionTransform: () => void
+  cancelSelection: () => void
+  deleteSelection: () => void
+  copySelection: () => void
+  cutSelection: () => void
+  pasteClipboard: () => void
+  separateSelectionToNewLayer: () => void
+  copySelectionToNewLayer: () => void
 }
 
 type CanvasSurfaceProps = {
@@ -57,9 +105,13 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     const previewLayerCanvasRef = useRef<HTMLCanvasElement | null>(null)
     const baseCanvasesRef = useRef<Map<string, HTMLCanvasElement>>(new Map())
     const layerCanvasesRef = useRef<Map<string, HTMLCanvasElement>>(new Map())
+    const stampCacheRef = useRef<Map<string, HTMLCanvasElement>>(new Map())
     const dprRef = useRef(1)
 
     const currentStrokeRef = useRef<Stroke | null>(null)
+    const activeLassoPointsRef = useRef<SelectionPoint[] | null>(null)
+    const floatingCutoutRef = useRef<CutoutPayload | null>(null)
+    const transformDragRef = useRef<TransformDragState | null>(null)
     const activePointerIdRef = useRef<number | null>(null)
     const panPointerIdRef = useRef<number | null>(null)
     const panLastPointRef = useRef<TouchPoint | null>(null)
@@ -68,9 +120,12 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     const gestureRef = useRef<TouchGesture | null>(null)
     const hasFitRef = useRef(false)
 
-    const strokes = useDrawingStore((state) => state.strokes)
+    const [liveLassoPath, setLiveLassoPath] = useState<SelectionPoint[] | null>(null)
+
+    const ops = useDrawingStore((state) => state.ops)
     const pendingBake = useDrawingStore((state) => state.pendingBake)
     const layers = useDrawingStore((state) => state.layers)
+    const selection = useDrawingStore((state) => state.selection)
     const view = useDrawingStore((state) => state.view)
     const resetToken = useDrawingStore((state) => state.resetToken)
     const isFirstResetRef = useRef(true)
@@ -109,6 +164,65 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         committedCtx.drawImage(source, 0, 0, CANVAS_SIZE, CANVAS_SIZE)
         committedCtx.restore()
       }
+    }
+
+    function ensureFloatingCutout(sel: SelectionState): CutoutPayload {
+      if (floatingCutoutRef.current) return floatingCutoutRef.current
+      const layerCanvas = layerCanvasesRef.current.get(sel.layerId)
+      const cutout = extractCutoutFromCanvas(
+        layerCanvas,
+        dprRef.current,
+        sel.polygon,
+        sel.bounds,
+      )
+      floatingCutoutRef.current = cutout
+      return cutout
+    }
+
+    function renderFloatingSelectionPreview(sel: SelectionState) {
+      const preview = previewLayerCanvasRef.current
+      const previewCtx = preview?.getContext('2d')
+      if (!preview || !previewCtx) return
+
+      const cutout = ensureFloatingCutout(sel)
+      previewCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
+      const layerCanvas = layerCanvasesRef.current.get(sel.layerId)
+      if (layerCanvas) {
+        previewCtx.drawImage(layerCanvas, 0, 0, CANVAS_SIZE, CANVAS_SIZE)
+      }
+      renderCutoutPreview(
+        previewCtx,
+        stampCacheRef.current,
+        sel.polygon,
+        cutout,
+        sel.transform,
+      )
+      compositeAllLayers({ layerId: sel.layerId, canvas: preview })
+    }
+
+    function commitPendingSelectionTransform(): boolean {
+      const sel = useDrawingStore.getState().selection
+      if (!sel || isIdentityTransform(sel.transform)) {
+        floatingCutoutRef.current = null
+        return false
+      }
+      const cutout = ensureFloatingCutout(sel)
+      useDrawingStore.getState().commitOp({
+        kind: 'transform-selection',
+        id: makeOpId('transform'),
+        layerId: sel.layerId,
+        clearPolygon: sel.polygon,
+        cutoutId: cutout.cutoutId,
+        width: cutout.width,
+        height: cutout.height,
+        pixels: cutout.pixels,
+        originX: cutout.originX,
+        originY: cutout.originY,
+        transform: { ...sel.transform },
+      })
+      floatingCutoutRef.current = null
+      useDrawingStore.getState().clearSelection()
+      return true
     }
 
     function fitToViewport() {
@@ -163,8 +277,6 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       })
     }
 
-    // One-time backing-store setup, sized for device pixel ratio so strokes
-    // stay sharp on high-DPI displays.
     useLayoutEffect(() => {
       const dpr = window.devicePixelRatio || 1
       dprRef.current = dpr
@@ -180,9 +292,11 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
 
       const baseMap = baseCanvasesRef.current
       const layerMap = layerCanvasesRef.current
+      const stampMap = stampCacheRef.current
       return () => {
         disposeCanvasMap(baseMap)
         disposeCanvasMap(layerMap)
+        disposeCanvasMap(stampMap)
         if (previewLayerCanvasRef.current) {
           previewLayerCanvasRef.current.width = 0
           previewLayerCanvasRef.current.height = 0
@@ -191,14 +305,11 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       }
     }, [])
 
-    // Fit the fixed 2048x2048 canvas into whatever viewport we're given, once.
     useLayoutEffect(() => {
       if (hasFitRef.current) return
       fitToViewport()
     }, [])
 
-    // A new document (drawingStore.reset()) bumps resetToken. Clears all layer
-    // backing stores before passive stroke redraws run.
     useLayoutEffect(() => {
       if (isFirstResetRef.current) {
         isFirstResetRef.current = false
@@ -206,6 +317,8 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       }
       disposeCanvasMap(baseCanvasesRef.current)
       disposeCanvasMap(layerCanvasesRef.current)
+      disposeCanvasMap(stampCacheRef.current)
+      floatingCutoutRef.current = null
       previewLayerCanvasRef.current
         ?.getContext('2d')
         ?.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
@@ -216,17 +329,22 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       fitToViewport()
     }, [resetToken])
 
-    // Rebuild per-layer buffers and composite whenever strokes, bakes, or
-    // layer properties (order, visibility, opacity, blend mode) change.
+    // Rebuild per-layer buffers from operations and composite all visible layers.
     useEffect(() => {
       const activeIds = new Set(layers.map((l) => l.id))
 
       if (pendingBake.length > 0) {
         for (const baked of pendingBake) {
-          if (!activeIds.has(baked.layerId)) continue
-          const base = ensureCanvas(baseCanvasesRef.current, baked.layerId)
-          const baseCtx = base.getContext('2d')
-          if (baseCtx) renderStroke(baseCtx, baked)
+          const targetLayerIds =
+            baked.kind === 'separate-layer'
+              ? [baked.sourceLayerId, baked.targetLayerId]
+              : [baked.layerId]
+          for (const lid of targetLayerIds) {
+            if (!activeIds.has(lid)) continue
+            const base = ensureCanvas(baseCanvasesRef.current, lid)
+            const baseCtx = base.getContext('2d')
+            if (baseCtx) renderLayerOp(baseCtx, baked, lid, stampCacheRef.current)
+          }
         }
         useDrawingStore.getState().clearPendingBake()
       }
@@ -241,20 +359,32 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         }
       }
 
-      const strokesByLayer = new Map<string, Stroke[]>()
-      for (const stroke of strokes) {
-        let list = strokesByLayer.get(stroke.layerId)
+      const opsByLayer = new Map<string, CanvasOp[]>()
+      function pushOp(lid: string, op: CanvasOp) {
+        if (!activeIds.has(lid)) return
+        let list = opsByLayer.get(lid)
         if (!list) {
           list = []
-          strokesByLayer.set(stroke.layerId, list)
+          opsByLayer.set(lid, list)
         }
-        list.push(stroke)
+        list.push(op)
+      }
+
+      for (const op of ops) {
+        if (op.kind === 'separate-layer') {
+          pushOp(op.sourceLayerId, op)
+          if (op.targetLayerId !== op.sourceLayerId) {
+            pushOp(op.targetLayerId, op)
+          }
+        } else {
+          pushOp(op.layerId, op)
+        }
       }
 
       for (const layer of layers) {
-        const layerStrokes = strokesByLayer.get(layer.id) ?? []
+        const layerOps = opsByLayer.get(layer.id) ?? []
         const base = baseCanvasesRef.current.get(layer.id)
-        if (!base && layerStrokes.length === 0) {
+        if (!base && layerOps.length === 0) {
           const existing = layerCanvasesRef.current.get(layer.id)
           if (existing) {
             existing.width = 0
@@ -269,13 +399,34 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         if (!ctx) continue
         ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
         if (base) ctx.drawImage(base, 0, 0, CANVAS_SIZE, CANVAS_SIZE)
-        for (const stroke of layerStrokes) renderStroke(ctx, stroke)
+        for (const op of layerOps) {
+          renderLayerOp(ctx, op, layer.id, stampCacheRef.current)
+        }
       }
 
-      compositeAllLayers()
-    }, [strokes, pendingBake, layers])
+      const currentSel = useDrawingStore.getState().selection
+      if (currentSel && !isIdentityTransform(currentSel.transform)) {
+        renderFloatingSelectionPreview(currentSel)
+      } else {
+        compositeAllLayers()
+      }
+    }, [ops, pendingBake, layers])
 
-    // Non-passive wheel listener so we can preventDefault the page zoom/scroll.
+    // Keep live preview synced when selection transform changes (e.g. Çevir) or cancels.
+    useEffect(() => {
+      if (!selection) {
+        floatingCutoutRef.current = null
+        previewLayerCanvasRef.current
+          ?.getContext('2d')
+          ?.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
+        compositeAllLayers()
+        return
+      }
+      if (!isIdentityTransform(selection.transform)) {
+        renderFloatingSelectionPreview(selection)
+      }
+    }, [selection])
+
     useEffect(() => {
       const el = viewportRef.current
       if (!el) return
@@ -302,7 +453,6 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       return () => el.removeEventListener('wheel', handleWheel)
     }, [])
 
-    // Space-to-pan modifier tracking for desktop mouse/pen navigation.
     useEffect(() => {
       function isTextInput(target: EventTarget | null) {
         return (
@@ -415,6 +565,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       if (
         panPointerIdRef.current === null &&
         activePointerIdRef.current === null &&
+        transformDragRef.current === null &&
         (event.button === 1 || (event.button === 0 && spacePressedRef.current))
       ) {
         event.preventDefault()
@@ -426,25 +577,94 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       }
 
       if (event.button !== 0) return
-      if (activePointerIdRef.current !== null || panPointerIdRef.current !== null) return
+      if (
+        activePointerIdRef.current !== null ||
+        panPointerIdRef.current !== null ||
+        transformDragRef.current !== null
+      ) {
+        return
+      }
 
-      const { tool, brushConfig, eraserConfig, layers: currentLayers, activeLayerId } =
-        useDrawingStore.getState()
-      const activeLayer = currentLayers.find((layer) => layer.id === activeLayerId)
+      const store = useDrawingStore.getState()
+      const activeLayer = store.layers.find((layer) => layer.id === store.activeLayerId)
       if (!activeLayer || !activeLayer.visible || activeLayer.locked) return
+
+      const canvasPt = screenToCanvasPoint(event.clientX, event.clientY)
+      const activeSel = store.selection
+
+      // Transform interaction if an active selection is in transform mode or clicked inside bounds.
+      if (activeSel) {
+        const shouldTransform =
+          activeSel.mode !== 'idle' ||
+          (store.tool === 'select' &&
+            pointInSelectionBounds(
+              canvasPt.x,
+              canvasPt.y,
+              activeSel.bounds,
+              activeSel.transform,
+            ))
+
+        if (shouldTransform) {
+          const mode: Exclude<SelectionMode, 'idle'> =
+            activeSel.mode === 'idle' ? 'move' : activeSel.mode
+          if (activeSel.mode === 'idle') {
+            store.setSelectionMode('move')
+          }
+          ensureFloatingCutout(activeSel)
+          const center = {
+            x: activeSel.bounds.x + activeSel.bounds.width / 2 + activeSel.transform.tx,
+            y: activeSel.bounds.y + activeSel.bounds.height / 2 + activeSel.transform.ty,
+          }
+          const dx = canvasPt.x - center.x
+          const dy = canvasPt.y - center.y
+          event.currentTarget.setPointerCapture(event.pointerId)
+          transformDragRef.current = {
+            pointerId: event.pointerId,
+            mode,
+            startCanvas: canvasPt,
+            center,
+            startTx: activeSel.transform.tx,
+            startTy: activeSel.transform.ty,
+            startScaleX: activeSel.transform.scaleX,
+            startScaleY: activeSel.transform.scaleY,
+            startDist: Math.max(12, Math.hypot(dx, dy)),
+            startRotation: activeSel.transform.rotation,
+            startAngle: Math.atan2(dy, dx),
+          }
+          return
+        }
+      }
+
+      if (store.tool === 'select') {
+        if (activeSel) {
+          commitPendingSelectionTransform()
+          store.clearSelection()
+        }
+        event.currentTarget.setPointerCapture(event.pointerId)
+        activePointerIdRef.current = event.pointerId
+        activeLassoPointsRef.current = [canvasPt]
+        setLiveLassoPath([canvasPt])
+        return
+      }
+
+      // Drawing with brush or eraser commits any pending selection transform first.
+      if (activeSel) {
+        commitPendingSelectionTransform()
+        store.clearSelection()
+      }
 
       event.currentTarget.setPointerCapture(event.pointerId)
       activePointerIdRef.current = event.pointerId
 
-      const brush = { ...(tool === 'brush' ? brushConfig : eraserConfig) }
+      const brush = { ...(store.tool === 'brush' ? store.brushConfig : store.eraserConfig) }
       const point: StrokePoint = {
-        ...screenToCanvasPoint(event.clientX, event.clientY),
+        ...canvasPt,
         pressure: event.pressure || 0.5,
       }
       currentStrokeRef.current = {
-        id: `stroke-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        id: makeOpId('stroke'),
         layerId: activeLayer.id,
-        tool,
+        tool: store.tool,
         brush,
         points: [point],
       }
@@ -477,7 +697,47 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         return
       }
 
-      if (activePointerIdRef.current !== event.pointerId || !currentStrokeRef.current) return
+      if (transformDragRef.current?.pointerId === event.pointerId) {
+        const drag = transformDragRef.current
+        const pt = screenToCanvasPoint(event.clientX, event.clientY)
+        const store = useDrawingStore.getState()
+        if (!store.selection) return
+
+        if (drag.mode === 'move') {
+          store.updateSelectionTransform({
+            tx: drag.startTx + (pt.x - drag.startCanvas.x),
+            ty: drag.startTy + (pt.y - drag.startCanvas.y),
+          })
+        } else if (drag.mode === 'scale') {
+          const dist = Math.max(4, Math.hypot(pt.x - drag.center.x, pt.y - drag.center.y))
+          const ratio = clamp(dist / drag.startDist, 0.1, 5)
+          store.updateSelectionTransform({
+            scaleX: drag.startScaleX * ratio,
+            scaleY: drag.startScaleY * ratio,
+          })
+        } else if (drag.mode === 'rotate') {
+          const angle = Math.atan2(pt.y - drag.center.y, pt.x - drag.center.x)
+          store.updateSelectionTransform({
+            rotation: drag.startRotation + (angle - drag.startAngle),
+          })
+        }
+        return
+      }
+
+      if (activePointerIdRef.current !== event.pointerId) return
+
+      if (activeLassoPointsRef.current) {
+        const pt = screenToCanvasPoint(event.clientX, event.clientY)
+        const list = activeLassoPointsRef.current
+        const last = list[list.length - 1]
+        if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 2) {
+          list.push(pt)
+          setLiveLassoPath([...list])
+        }
+        return
+      }
+
+      if (!currentStrokeRef.current) return
 
       const native = event.nativeEvent
       const coalescedEvents = native.getCoalescedEvents?.() ?? []
@@ -505,8 +765,38 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         return
       }
 
+      if (transformDragRef.current?.pointerId === event.pointerId) {
+        transformDragRef.current = null
+        return
+      }
+
       if (activePointerIdRef.current !== event.pointerId) return
       activePointerIdRef.current = null
+
+      if (activeLassoPointsRef.current) {
+        const raw = activeLassoPointsRef.current
+        activeLassoPointsRef.current = null
+        setLiveLassoPath(null)
+
+        const polygon = simplifyPolygon(raw, 3)
+        const bounds = computePolygonBounds(polygon)
+        if (bounds) {
+          const store = useDrawingStore.getState()
+          const activeLayer = store.layers.find((l) => l.id === store.activeLayerId)
+          if (activeLayer && activeLayer.visible && !activeLayer.locked) {
+            floatingCutoutRef.current = null
+            store.setSelection({
+              polygon,
+              bounds,
+              layerId: activeLayer.id,
+              mode: 'idle',
+              transform: { ...DEFAULT_SELECTION_TRANSFORM },
+            })
+            useWorkspaceStore.getState().setPanelMode('selection', 'normal')
+          }
+        }
+        return
+      }
 
       const stroke = currentStrokeRef.current
       currentStrokeRef.current = null
@@ -528,6 +818,165 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         zoomOut: () => zoomToScale(useDrawingStore.getState().view.scale / 1.25),
         resetZoom,
         fitToViewport,
+        startSelectionMode: (mode) => {
+          const store = useDrawingStore.getState()
+          if (!store.selection) return
+          ensureFloatingCutout(store.selection)
+          store.setSelectionMode(mode)
+        },
+        flipSelection: () => {
+          const store = useDrawingStore.getState()
+          if (!store.selection) return
+          ensureFloatingCutout(store.selection)
+          store.flipSelectionHorizontal()
+        },
+        applySelectionTransform: () => {
+          commitPendingSelectionTransform()
+          useDrawingStore.getState().clearSelection()
+        },
+        cancelSelection: () => {
+          floatingCutoutRef.current = null
+          useDrawingStore.getState().clearSelection()
+        },
+        deleteSelection: () => {
+          const store = useDrawingStore.getState()
+          const sel = store.selection
+          if (!sel) return
+          floatingCutoutRef.current = null
+          store.commitOp({
+            kind: 'clear-polygon',
+            id: makeOpId('clear'),
+            layerId: sel.layerId,
+            polygon: sel.polygon,
+          })
+          store.clearSelection()
+        },
+        copySelection: () => {
+          const store = useDrawingStore.getState()
+          const sel = store.selection
+          if (!sel) return
+          const cutout = ensureFloatingCutout(sel)
+          store.setClipboard({
+            cutoutId: makeOpId('clip'),
+            width: cutout.width,
+            height: cutout.height,
+            pixels: new Uint8ClampedArray(cutout.pixels),
+            originX: cutout.originX + sel.transform.tx,
+            originY: cutout.originY + sel.transform.ty,
+          })
+        },
+        cutSelection: () => {
+          const store = useDrawingStore.getState()
+          const sel = store.selection
+          if (!sel) return
+          const cutout = ensureFloatingCutout(sel)
+          store.setClipboard({
+            cutoutId: makeOpId('clip'),
+            width: cutout.width,
+            height: cutout.height,
+            pixels: new Uint8ClampedArray(cutout.pixels),
+            originX: cutout.originX + sel.transform.tx,
+            originY: cutout.originY + sel.transform.ty,
+          })
+          floatingCutoutRef.current = null
+          store.commitOp({
+            kind: 'clear-polygon',
+            id: makeOpId('clear'),
+            layerId: sel.layerId,
+            polygon: sel.polygon,
+          })
+          store.clearSelection()
+        },
+        pasteClipboard: () => {
+          const store = useDrawingStore.getState()
+          const clip = store.clipboard
+          if (!clip) return
+          const activeLayer = store.layers.find((l) => l.id === store.activeLayerId)
+          if (!activeLayer || !activeLayer.visible || activeLayer.locked) return
+
+          if (store.selection) {
+            commitPendingSelectionTransform()
+            store.clearSelection()
+          }
+          floatingCutoutRef.current = null
+
+          const pasteCenterX = clamp(clip.originX + 24, clip.width / 2, CANVAS_SIZE - clip.width / 2)
+          const pasteCenterY = clamp(clip.originY + 24, clip.height / 2, CANVAS_SIZE - clip.height / 2)
+          const cutoutId = makeOpId('paste-cutout')
+          const pixels = new Uint8ClampedArray(clip.pixels)
+
+          store.commitOp({
+            kind: 'stamp-cutout',
+            id: makeOpId('paste'),
+            layerId: activeLayer.id,
+            cutoutId,
+            width: clip.width,
+            height: clip.height,
+            pixels,
+            x: pasteCenterX,
+            y: pasteCenterY,
+            transform: { ...DEFAULT_SELECTION_TRANSFORM },
+          })
+
+          const bounds = {
+            x: pasteCenterX - clip.width / 2,
+            y: pasteCenterY - clip.height / 2,
+            width: clip.width,
+            height: clip.height,
+          }
+          store.setSelection({
+            polygon: createRectPolygon(bounds),
+            bounds,
+            layerId: activeLayer.id,
+            mode: 'move',
+            transform: { ...DEFAULT_SELECTION_TRANSFORM },
+          })
+          useWorkspaceStore.getState().setPanelMode('selection', 'normal')
+        },
+        separateSelectionToNewLayer: () => {
+          const store = useDrawingStore.getState()
+          const sel = store.selection
+          if (!sel) return
+          const cutout = ensureFloatingCutout(sel)
+          const targetLayerId = store.addLayer()
+          floatingCutoutRef.current = null
+          store.commitOp({
+            kind: 'separate-layer',
+            id: makeOpId('separate'),
+            sourceLayerId: sel.layerId,
+            targetLayerId,
+            clearPolygon: sel.polygon,
+            cutoutId: cutout.cutoutId,
+            width: cutout.width,
+            height: cutout.height,
+            pixels: cutout.pixels,
+            x: cutout.originX,
+            y: cutout.originY,
+            transform: { ...sel.transform },
+          })
+          store.clearSelection()
+        },
+        copySelectionToNewLayer: () => {
+          const store = useDrawingStore.getState()
+          const sel = store.selection
+          if (!sel) return
+          const cutout = ensureFloatingCutout(sel)
+          const targetLayerId = store.addLayer()
+          floatingCutoutRef.current = null
+          store.commitOp({
+            kind: 'stamp-cutout',
+            id: makeOpId('newlayer'),
+            layerId: targetLayerId,
+            cutoutId: makeOpId('cutout'),
+            width: cutout.width,
+            height: cutout.height,
+            pixels: new Uint8ClampedArray(cutout.pixels),
+            x: cutout.originX,
+            y: cutout.originY,
+            transform: { ...sel.transform },
+          })
+          store.clearSelection()
+        },
         exportPng: () => {
           const committed = committedCanvasRef.current
           if (!committed) return
@@ -551,6 +1000,24 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       [],
     )
 
+    const livePointsAttr = liveLassoPath
+      ? liveLassoPath.map((p) => `${p.x},${p.y}`).join(' ')
+      : ''
+
+    const selectionSvg = selection
+      ? (() => {
+          const cx = selection.bounds.x + selection.bounds.width / 2
+          const cy = selection.bounds.y + selection.bounds.height / 2
+          const { tx, ty, rotation, scaleX, scaleY } = selection.transform
+          const deg = (rotation * 180) / Math.PI
+          const transformAttr = `translate(${cx + tx} ${cy + ty}) rotate(${deg}) scale(${scaleX} ${scaleY}) translate(${-cx} ${-cy})`
+          const ptsAttr = selection.polygon.map((p) => `${p.x},${p.y}`).join(' ')
+          const showBox =
+            selection.mode !== 'idle' || !isIdentityTransform(selection.transform)
+          return { transformAttr, ptsAttr, showBox, bounds: selection.bounds }
+        })()
+      : null
+
     return (
       <div
         ref={viewportRef}
@@ -565,6 +1032,37 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
         >
           <canvas ref={committedCanvasRef} className={styles.canvas} />
+
+          {(liveLassoPath || selectionSvg) && (
+            <svg
+              className={styles.selectionOverlay}
+              viewBox={`0 0 ${CANVAS_SIZE} ${CANVAS_SIZE}`}
+              aria-hidden="true"
+            >
+              {liveLassoPath && (
+                <>
+                  <polyline points={livePointsAttr} className={styles.lassoBase} />
+                  <polyline points={livePointsAttr} className={styles.lassoDash} />
+                </>
+              )}
+
+              {selectionSvg && (
+                <g transform={selectionSvg.transformAttr}>
+                  <polygon points={selectionSvg.ptsAttr} className={styles.lassoBase} />
+                  <polygon points={selectionSvg.ptsAttr} className={styles.lassoDash} />
+                  {selectionSvg.showBox && (
+                    <rect
+                      x={selectionSvg.bounds.x}
+                      y={selectionSvg.bounds.y}
+                      width={selectionSvg.bounds.width}
+                      height={selectionSvg.bounds.height}
+                      className={styles.transformBox}
+                    />
+                  )}
+                </g>
+              )}
+            </svg>
+          )}
         </div>
       </div>
     )

@@ -10,7 +10,7 @@ type QuickMenuProps = {
 
 function UndoIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path
         d="M5.5 4.5L2.5 7.5L5.5 10.5"
         stroke="currentColor"
@@ -30,7 +30,7 @@ function UndoIcon() {
 
 function RedoIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path
         d="M10.5 4.5L13.5 7.5L10.5 10.5"
         stroke="currentColor"
@@ -50,7 +50,7 @@ function RedoIcon() {
 
 function BrushIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path
         d="M11.8 2.2L13.8 4.2L6.2 11.8L3.4 12.6L4.2 9.8L11.8 2.2Z"
         stroke="currentColor"
@@ -63,7 +63,7 @@ function BrushIcon() {
 
 function EraserIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path
         d="M6.5 3.5L12.5 9.5L8.8 13.2H4.2L2.5 11.5L6.5 3.5Z"
         stroke="currentColor"
@@ -75,9 +75,24 @@ function EraserIcon() {
   )
 }
 
+function LassoIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M4.2 4.5C6.5 2.4 11.2 2.8 12.6 5.8C13.9 8.5 11.3 11.8 7.6 11.8C4.4 11.8 2.4 9.5 3.1 6.7"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeDasharray="2.2 1.8"
+        strokeLinecap="round"
+      />
+      <circle cx="5.2" cy="12.2" r="1.3" stroke="currentColor" strokeWidth="1.2" />
+    </svg>
+  )
+}
+
 function LayersIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path
         d="M8 2.5L13.5 5.5L8 8.5L2.5 5.5L8 2.5Z"
         stroke="currentColor"
@@ -97,7 +112,7 @@ function LayersIcon() {
 
 function FocusIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path
         d="M1.5 8C3 5 5.3 3.5 8 3.5C10.7 3.5 13 5 14.5 8C13 11 10.7 12.5 8 12.5C5.3 12.5 3 11 1.5 8Z"
         stroke="currentColor"
@@ -114,7 +129,7 @@ export function QuickMenu({ containerRef }: QuickMenuProps) {
   const setTool = useDrawingStore((state) => state.setTool)
   const undo = useDrawingStore((state) => state.undo)
   const redo = useDrawingStore((state) => state.redo)
-  const canUndo = useDrawingStore((state) => state.strokes.length > 0)
+  const canUndo = useDrawingStore((state) => state.ops.length > 0)
   const canRedo = useDrawingStore((state) => state.redoStack.length > 0)
   const currentColor = useDrawingStore((state) => state.currentColor)
   const currentHex = hsvToHex(currentColor)
@@ -135,7 +150,7 @@ export function QuickMenu({ containerRef }: QuickMenuProps) {
           title="Geri Al (Ctrl+Z)"
         >
           <UndoIcon />
-          {showLabels && <span>Geri Al</span>}
+          {showLabels && <span>Geri</span>}
         </button>
 
         <button
@@ -147,7 +162,7 @@ export function QuickMenu({ containerRef }: QuickMenuProps) {
           title="İleri Al (Ctrl+Y)"
         >
           <RedoIcon />
-          {showLabels && <span>İleri Al</span>}
+          {showLabels && <span>İleri</span>}
         </button>
 
         <span className={styles.separator} aria-hidden="true" />
@@ -176,6 +191,19 @@ export function QuickMenu({ containerRef }: QuickMenuProps) {
         >
           <EraserIcon />
           {showLabels && <span>Silgi</span>}
+        </button>
+
+        <button
+          type="button"
+          className={`${showLabels ? styles.actionButton : styles.compactButton} ${
+            tool === 'select' ? styles.selected : ''
+          }`}
+          onClick={() => setTool('select')}
+          aria-label="Serbest Seçim"
+          title="Serbest Seçim (S)"
+        >
+          <LassoIcon />
+          {showLabels && <span>Seçim</span>}
         </button>
 
         <button

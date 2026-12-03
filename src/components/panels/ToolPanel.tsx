@@ -35,7 +35,22 @@ function EraserIcon() {
   )
 }
 
-/** Left floating tool panel with brush/eraser selection and size slider. */
+function LassoIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M4.2 4.5C6.5 2.4 11.2 2.8 12.6 5.8C13.9 8.5 11.3 11.8 7.6 11.8C4.4 11.8 2.4 9.5 3.1 6.7"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeDasharray="2.2 1.8"
+        strokeLinecap="round"
+      />
+      <circle cx="5.2" cy="12.2" r="1.3" stroke="currentColor" strokeWidth="1.2" />
+    </svg>
+  )
+}
+
+/** Left floating tool panel with brush/eraser/selection tools and size slider. */
 export function ToolPanel({ containerRef }: ToolPanelProps) {
   const tool = useDrawingStore((state) => state.tool)
   const setTool = useDrawingStore((state) => state.setTool)
@@ -63,6 +78,15 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
         title="Silgi (E)"
       >
         <EraserIcon />
+      </button>
+      <button
+        type="button"
+        className={`${styles.iconButton} ${tool === 'select' ? styles.selected : ''}`}
+        onClick={() => setTool('select')}
+        aria-label="Serbest Seçim (S)"
+        title="Serbest Seçim (S)"
+      >
+        <LassoIcon />
       </button>
     </div>
   )
@@ -96,24 +120,38 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
           <span>Silgi</span>
         </button>
 
-        <div className={styles.divider} aria-hidden="true" />
+        <button
+          type="button"
+          className={`${styles.toolButton} ${tool === 'select' ? styles.selected : ''}`}
+          onClick={() => setTool('select')}
+          title="Serbest Seçim (S)"
+        >
+          <LassoIcon />
+          <span>Seçim</span>
+        </button>
 
-        <div className={styles.sizeSection}>
-          <div className={styles.sizeHeader}>
-            <span className={styles.sizeLabel}>Boyut</span>
-            <span className={styles.sizeValue}>{activeSize}</span>
-          </div>
-          <input
-            type="range"
-            className={styles.sizeSlider}
-            min={MIN_BRUSH_SIZE}
-            max={MAX_BRUSH_SIZE}
-            step={1}
-            value={activeSize}
-            aria-label={tool === 'brush' ? 'Fırça boyutu' : 'Silgi boyutu'}
-            onChange={(event) => setToolSize(Number(event.target.value))}
-          />
-        </div>
+        {tool !== 'select' && (
+          <>
+            <div className={styles.divider} aria-hidden="true" />
+
+            <div className={styles.sizeSection}>
+              <div className={styles.sizeHeader}>
+                <span className={styles.sizeLabel}>Boyut</span>
+                <span className={styles.sizeValue}>{activeSize}</span>
+              </div>
+              <input
+                type="range"
+                className={styles.sizeSlider}
+                min={MIN_BRUSH_SIZE}
+                max={MAX_BRUSH_SIZE}
+                step={1}
+                value={activeSize}
+                aria-label={tool === 'brush' ? 'Fırça boyutu' : 'Silgi boyutu'}
+                onChange={(event) => setToolSize(Number(event.target.value))}
+              />
+            </div>
+          </>
+        )}
       </div>
     </FloatingPanel>
   )

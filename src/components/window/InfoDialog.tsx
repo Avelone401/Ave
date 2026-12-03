@@ -9,11 +9,11 @@ type InfoDialogProps = {
 }
 
 const SHORTCUTS: Array<[string, string]> = [
-  ['B', 'Fırça'],
-  ['E', 'Silgi'],
+  ['B / E / S', 'Fırça / Silgi / Serbest Seçim'],
   ['[ / ]', 'Boyutu küçült / büyüt'],
-  ['Ctrl + Z', 'Geri Al'],
-  ['Ctrl + Y', 'İleri Al'],
+  ['Ctrl + Z / Y', 'Geri Al / İleri Al'],
+  ['Ctrl + X / C / V', 'Seçimi Kes / Kopyala / Yapıştır'],
+  ['Delete / Ctrl + D / Enter', 'Seçimi Sil / Kaldır / Uygula'],
   ['Space + Sürükle / Orta Tuş', 'Tuvali kaydır'],
   ['Tekerlek / Ctrl + + / -', 'Yakınlaştır / Uzaklaştır'],
   ['Ctrl + 0', 'Gerçek boyut (%100)'],
@@ -59,7 +59,7 @@ export function InfoDialog({ kind, onClose }: InfoDialogProps) {
         <div className={styles.body}>
           {kind === 'about' ? (
             <div className={styles.aboutContent}>
-              <p className={styles.aboutName}>Ave v0.5</p>
+              <p className={styles.aboutName}>Ave v0.6</p>
               <p className={styles.aboutText}>
                 Hızlı günlük eskizler için tasarlanmış hafif, dikkat dağıtmayan masaüstü çizim
                 uygulaması.

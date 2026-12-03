@@ -10,6 +10,11 @@ export type DrawingMenuActions = {
   onZoomOut: () => void
   onResetZoom: () => void
   onFitView: () => void
+  onCut: () => void
+  onCopy: () => void
+  onPaste: () => void
+  onDeleteSelection: () => void
+  onDeselect: () => void
 }
 
 type MenuId = 'ave' | 'dosya' | 'duzenle' | 'gorunum' | 'katman' | 'yardim'
@@ -38,8 +43,10 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
   const goHome = useHomeStore((state) => state.goHome)
   const undo = useDrawingStore((state) => state.undo)
   const redo = useDrawingStore((state) => state.redo)
-  const canUndo = useDrawingStore((state) => state.strokes.length > 0)
+  const canUndo = useDrawingStore((state) => state.ops.length > 0)
   const canRedo = useDrawingStore((state) => state.redoStack.length > 0)
+  const hasSelection = useDrawingStore((state) => state.selection !== null)
+  const hasClipboard = useDrawingStore((state) => state.clipboard !== null)
 
   const layers = useDrawingStore((state) => state.layers)
   const activeLayerId = useDrawingStore((state) => state.activeLayerId)
@@ -129,6 +136,43 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
           shortcut: 'Ctrl+Y',
           disabled: !canRedo,
           onSelect: redo,
+        },
+        { type: 'divider' },
+        {
+          type: 'item',
+          label: 'Kes',
+          shortcut: 'Ctrl+X',
+          disabled: !hasSelection,
+          onSelect: actions.onCut,
+        },
+        {
+          type: 'item',
+          label: 'Kopyala',
+          shortcut: 'Ctrl+C',
+          disabled: !hasSelection,
+          onSelect: actions.onCopy,
+        },
+        {
+          type: 'item',
+          label: 'Yapıştır',
+          shortcut: 'Ctrl+V',
+          disabled: !hasClipboard,
+          onSelect: actions.onPaste,
+        },
+        {
+          type: 'item',
+          label: 'Sil',
+          shortcut: 'Delete',
+          disabled: !hasSelection,
+          onSelect: actions.onDeleteSelection,
+        },
+        { type: 'divider' },
+        {
+          type: 'item',
+          label: 'Seçimi Kaldır',
+          shortcut: 'Ctrl+D',
+          disabled: !hasSelection,
+          onSelect: actions.onDeselect,
         },
       ],
     },

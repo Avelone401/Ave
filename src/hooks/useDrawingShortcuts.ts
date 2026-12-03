@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { stepBrushSize } from '@/domain'
+import { isIdentityTransform, stepBrushSize } from '@/domain'
 import { useDrawingStore, useWorkspaceStore } from '@/state'
 
 export type DrawingShortcutActions = {
@@ -9,6 +9,13 @@ export type DrawingShortcutActions = {
   onZoomOut?: () => void
   onResetZoom?: () => void
   onFitView?: () => void
+  onCut?: () => void
+  onCopy?: () => void
+  onPaste?: () => void
+  onDeleteSelection?: () => void
+  onDeselect?: () => void
+  onApplySelection?: () => void
+  onCancelSelection?: () => void
 }
 
 function isTextInputTarget(target: EventTarget | null): boolean {
@@ -41,6 +48,34 @@ export function useDrawingShortcuts(actions: DrawingShortcutActions = {}) {
         if (lower === 'y' || (lower === 'z' && event.shiftKey)) {
           event.preventDefault()
           redo()
+          return
+        }
+        if (lower === 'x') {
+          if (useDrawingStore.getState().selection) {
+            event.preventDefault()
+            actionsRef.current.onCut?.()
+          }
+          return
+        }
+        if (lower === 'c') {
+          if (useDrawingStore.getState().selection) {
+            event.preventDefault()
+            actionsRef.current.onCopy?.()
+          }
+          return
+        }
+        if (lower === 'v') {
+          if (useDrawingStore.getState().clipboard) {
+            event.preventDefault()
+            actionsRef.current.onPaste?.()
+          }
+          return
+        }
+        if (lower === 'd') {
+          if (useDrawingStore.getState().selection) {
+            event.preventDefault()
+            actionsRef.current.onDeselect?.()
+          }
           return
         }
         if (lower === 'n' && event.shiftKey) {
@@ -102,6 +137,28 @@ export function useDrawingShortcuts(actions: DrawingShortcutActions = {}) {
         if (useWorkspaceStore.getState().focusMode) {
           event.preventDefault()
           useWorkspaceStore.getState().setFocusMode(false)
+          return
+        }
+        if (useDrawingStore.getState().selection) {
+          event.preventDefault()
+          actionsRef.current.onCancelSelection?.()
+        }
+        return
+      }
+
+      if (event.key === 'Enter') {
+        const sel = useDrawingStore.getState().selection
+        if (sel && !isIdentityTransform(sel.transform)) {
+          event.preventDefault()
+          actionsRef.current.onApplySelection?.()
+        }
+        return
+      }
+
+      if (event.key === 'Delete' || event.key === 'Backspace') {
+        if (useDrawingStore.getState().selection) {
+          event.preventDefault()
+          actionsRef.current.onDeleteSelection?.()
         }
         return
       }
@@ -113,6 +170,11 @@ export function useDrawingShortcuts(actions: DrawingShortcutActions = {}) {
 
       if (lower === 'e') {
         setTool('eraser')
+        return
+      }
+
+      if (lower === 's') {
+        setTool('select')
         return
       }
 
