@@ -15,6 +15,7 @@ type HomeActions = {
   selectFile: (id: RecentFileId | null) => void
   selectAdjacentFile: (direction: 'previous' | 'next') => void
   openNewDocument: () => void
+  openRecoveredDocument: () => void
   openSelectedFile: () => void
   openFile: (id: RecentFileId) => void
   goHome: () => void
@@ -50,6 +51,8 @@ export const useHomeStore = create<HomeStore>()((set, get) => ({
     useDrawingStore.getState().reset()
     set({ view: 'drawing', openedFileId: null })
   },
+
+  openRecoveredDocument: () => set({ view: 'drawing', openedFileId: null }),
 
   openSelectedFile: () => {
     const { selectedFileId } = get()

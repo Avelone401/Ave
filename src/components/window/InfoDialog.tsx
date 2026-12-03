@@ -22,7 +22,9 @@ const SHORTCUTS: Array<[string, string]> = [
   ['C / L / F / Q', 'Renk / Katmanlar / Fırçalar / Hızlı Menü'],
   ['Ctrl + Shift + N', 'Yeni katman'],
   ['Ctrl + N', 'Yeni çizim'],
-  ['Ctrl + E', 'PNG dışa aktar'],
+  ['Ctrl + O', 'Dosya aç (.ora / .png / .jpg)'],
+  ['Ctrl + S / Ctrl + Shift + S', 'Kaydet / Farklı Kaydet (.ora)'],
+  ['Ctrl + E / Ctrl + Shift + E', 'PNG / JPG dışa aktar'],
 ]
 
 /** Neutral-grey modal dialog for About and Shortcuts menu items. */
@@ -59,7 +61,7 @@ export function InfoDialog({ kind, onClose }: InfoDialogProps) {
         <div className={styles.body}>
           {kind === 'about' ? (
             <div className={styles.aboutContent}>
-              <p className={styles.aboutName}>Ave v0.7</p>
+              <p className={styles.aboutName}>Ave v0.8</p>
               <p className={styles.aboutText}>
                 Hızlı günlük eskizler için tasarlanmış hafif, dikkat dağıtmayan masaüstü çizim
                 uygulaması.

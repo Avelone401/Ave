@@ -1,7 +1,12 @@
 import { useEffect } from 'react'
-import type { WorkspaceSnapshot } from '@/domain'
+import { DEFAULT_DOCUMENT_NAME, type WorkspaceSnapshot } from '@/domain'
+import { decodeOraBytes } from '@/canvas'
 import { useHomeKeyboardShortcuts } from '@/hooks/useHomeKeyboardShortcuts'
-import { loadWorkspaceState, saveWorkspaceState } from '@/platform/files'
+import {
+  loadAutosaveDraft,
+  loadWorkspaceState,
+  saveWorkspaceState,
+} from '@/platform/files'
 import { DrawingView, HomeScreen } from '@/components'
 import { useDrawingStore, useHomeStore, useWorkspaceStore } from '@/state'
 import styles from '@/styles/global.module.css'
@@ -34,22 +39,62 @@ export default function App() {
       }, 300)
     }
 
-    void loadWorkspaceState()
-      .then((raw) => {
-        if (!raw) return
-        const parsed = JSON.parse(raw) as Partial<WorkspaceSnapshot>
-        useWorkspaceStore.getState().hydrateWorkspace(parsed)
-        useDrawingStore
-          .getState()
-          .hydrateColors(parsed.currentColor, parsed.originalColor)
-        useDrawingStore.getState().hydrateBrushPreset(parsed.activeBrushId)
+    const recoverDraft = loadAutosaveDraft()
+      .then(async (draft) => {
+        if (!draft) return
+        const parsed = await decodeOraBytes(draft.bytes)
+        let documentName = DEFAULT_DOCUMENT_NAME
+        if (draft.metaJson) {
+          try {
+            const meta = JSON.parse(draft.metaJson) as { documentName?: string }
+            if (typeof meta.documentName === 'string' && meta.documentName.trim()) {
+              documentName = meta.documentName.trim()
+            }
+          } catch {
+            // Ignore corrupt draft metadata JSON and fall back to default name.
+          }
+        }
+        useDrawingStore.getState().loadDocument({
+          width: parsed.width,
+          height: parsed.height,
+          dpi: parsed.dpi,
+          layers: parsed.layers.map((item) => item.layer),
+          activeLayerId: parsed.activeLayerId,
+          activeBrushId: parsed.activeBrushId,
+          filePath: null,
+          documentName,
+          layerBitmaps: parsed.layers.map((item) => ({
+            layerId: item.layer.id,
+            pngBytes: item.pngBytes,
+            offsetX: item.offsetX,
+            offsetY: item.offsetY,
+          })),
+          isDirty: true,
+        })
+        useHomeStore.getState().openRecoveredDocument()
       })
       .catch(() => {
-        // Ignore unreadable persisted state and keep defaults.
+        // Ignore unreadable recovery draft.
       })
-      .finally(() => {
-        hydrated = true
-      })
+
+    void Promise.allSettled([
+      loadWorkspaceState()
+        .then((raw) => {
+          if (!raw) return
+          const parsed = JSON.parse(raw) as Partial<WorkspaceSnapshot>
+          useWorkspaceStore.getState().hydrateWorkspace(parsed)
+          useDrawingStore
+            .getState()
+            .hydrateColors(parsed.currentColor, parsed.originalColor)
+          useDrawingStore.getState().hydrateBrushPreset(parsed.activeBrushId)
+        })
+        .catch(() => {
+          // Ignore unreadable persisted state and keep defaults.
+        }),
+      recoverDraft,
+    ]).finally(() => {
+      hydrated = true
+    })
 
     const unsubWorkspace = useWorkspaceStore.subscribe((state, prevState) => {
       if (state.panels === prevState.panels && state.focusMode === prevState.focusMode) {

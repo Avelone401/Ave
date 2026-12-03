@@ -6,7 +6,11 @@ import styles from './MenuBar.module.css'
 
 export type DrawingMenuActions = {
   onNewDocument: () => void
+  onOpen: () => void
+  onSave: () => void
+  onSaveAs: () => void
   onExport: () => void
+  onExportJpeg: () => void
   onZoomIn: () => void
   onZoomOut: () => void
   onResetZoom: () => void
@@ -119,9 +123,35 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
         },
         {
           type: 'item',
+          label: 'Aç...',
+          shortcut: 'Ctrl+O',
+          onSelect: actions.onOpen,
+        },
+        { type: 'divider' },
+        {
+          type: 'item',
+          label: 'Kaydet',
+          shortcut: 'Ctrl+S',
+          onSelect: actions.onSave,
+        },
+        {
+          type: 'item',
+          label: 'Farklı Kaydet...',
+          shortcut: 'Ctrl+Shift+S',
+          onSelect: actions.onSaveAs,
+        },
+        { type: 'divider' },
+        {
+          type: 'item',
           label: 'PNG Dışa Aktar...',
           shortcut: 'Ctrl+E',
           onSelect: actions.onExport,
+        },
+        {
+          type: 'item',
+          label: 'JPG Dışa Aktar...',
+          shortcut: 'Ctrl+Shift+E',
+          onSelect: actions.onExportJpeg,
         },
       ],
     },

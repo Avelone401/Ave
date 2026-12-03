@@ -2,15 +2,21 @@ import { create } from 'zustand'
 import {
   DEFAULT_BRUSH_CONFIG,
   DEFAULT_BRUSH_PRESETS,
+  DEFAULT_CANVAS_HEIGHT,
+  DEFAULT_CANVAS_WIDTH,
+  DEFAULT_DOCUMENT_DPI,
+  DEFAULT_DOCUMENT_NAME,
   DEFAULT_ERASER_CONFIG,
   DEFAULT_HSV_COLOR,
   DEFAULT_SELECTION_TRANSFORM,
   clampBrushSize,
   clampHsv,
+  computeNextLayerNumber,
   createDefaultLayer,
   hexToHsv,
   hsvToHex,
   isIdentityTransform,
+  type AutosaveStatus,
   type BlendMode,
   type BrushConfig,
   type BrushKind,
@@ -18,6 +24,7 @@ import {
   type CutoutPayload,
   type HsvColor,
   type Layer,
+  type LoadedLayerBitmap,
   type SelectionMode,
   type SelectionState,
   type SelectionTransform,
@@ -80,6 +87,19 @@ function updateActiveBrushOrEraser(
   return { eraserConfig: { ...state.eraserConfig, ...patch } }
 }
 
+type LoadDocumentPayload = {
+  width: number
+  height: number
+  dpi: number
+  layers: Layer[]
+  activeLayerId: string
+  activeBrushId?: BrushKind
+  filePath: string | null
+  documentName: string
+  layerBitmaps: LoadedLayerBitmap[]
+  isDirty?: boolean
+}
+
 type DrawingState = {
   ops: CanvasOp[]
   redoStack: CanvasOp[]
@@ -99,8 +119,18 @@ type DrawingState = {
   selection: SelectionState | null
   clipboard: CutoutPayload | null
   view: ViewTransform
-  // Bumped by reset() so the canvas layer can notice a fresh document even if
-  // it doesn't unmount, and clear state (base bitmaps, fit) not derived from ops.
+  documentWidth: number
+  documentHeight: number
+  documentDpi: number
+  filePath: string | null
+  documentName: string
+  isDirty: boolean
+  contentRevision: number
+  autosaveStatus: AutosaveStatus
+  lastSavedAt: number | null
+  loadedLayerBitmaps: LoadedLayerBitmap[]
+  // Bumped by reset()/loadDocument() so the canvas layer can notice a fresh
+  // document even if it doesn't unmount, and clear state not derived from ops.
   resetToken: number
 }
 
@@ -139,6 +169,10 @@ type DrawingActions = {
   redo: () => void
   clearPendingBake: () => void
   setView: (view: ViewTransform) => void
+  loadDocument: (payload: LoadDocumentPayload) => void
+  clearLoadedLayerBitmaps: () => void
+  markDocumentSaved: (filePath: string | null, documentName?: string) => void
+  setAutosaveStatus: (status: AutosaveStatus, savedAt?: number) => void
   reset: () => void
 }
 
@@ -163,6 +197,16 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
   selection: null,
   clipboard: null,
   view: { x: 0, y: 0, scale: 1 },
+  documentWidth: DEFAULT_CANVAS_WIDTH,
+  documentHeight: DEFAULT_CANVAS_HEIGHT,
+  documentDpi: DEFAULT_DOCUMENT_DPI,
+  filePath: null,
+  documentName: DEFAULT_DOCUMENT_NAME,
+  isDirty: false,
+  contentRevision: 0,
+  autosaveStatus: 'idle',
+  lastSavedAt: null,
+  loadedLayerBitmaps: [],
   resetToken: 0,
 
   setTool: (tool) => set({ tool }),
@@ -287,6 +331,8 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
       layers,
       activeLayerId: newLayer.id,
       nextLayerNumber: state.nextLayerNumber + 1,
+      isDirty: true,
+      contentRevision: state.contentRevision + 1,
     })
     return newLayer.id
   },
@@ -308,6 +354,8 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
         ops: state.ops.filter((op) => !opBelongsOnlyToLayer(op, id)),
         redoStack: state.redoStack.filter((op) => !opBelongsOnlyToLayer(op, id)),
         pendingBake: state.pendingBake.filter((op) => !opBelongsOnlyToLayer(op, id)),
+        isDirty: true,
+        contentRevision: state.contentRevision + 1,
       }
     }),
 
@@ -319,6 +367,8 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
         layers: state.layers.map((layer) =>
           layer.id === id ? { ...layer, name: trimmed } : layer,
         ),
+        isDirty: true,
+        contentRevision: state.contentRevision + 1,
       }
     }),
 
@@ -327,6 +377,8 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
       layers: state.layers.map((layer) =>
         layer.id === id ? { ...layer, visible: !layer.visible } : layer,
       ),
+      isDirty: true,
+      contentRevision: state.contentRevision + 1,
     })),
 
   toggleLayerLock: (id) =>
@@ -334,6 +386,8 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
       layers: state.layers.map((layer) =>
         layer.id === id ? { ...layer, locked: !layer.locked } : layer,
       ),
+      isDirty: true,
+      contentRevision: state.contentRevision + 1,
     })),
 
   setLayerOpacity: (id, opacity) =>
@@ -344,6 +398,8 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
         layers: state.layers.map((layer) =>
           layer.id === id ? { ...layer, opacity: clamped } : layer,
         ),
+        isDirty: true,
+        contentRevision: state.contentRevision + 1,
       }
     }),
 
@@ -352,6 +408,8 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
       layers: state.layers.map((layer) =>
         layer.id === id ? { ...layer, blendMode } : layer,
       ),
+      isDirty: true,
+      contentRevision: state.contentRevision + 1,
     })),
 
   reorderLayer: (fromIndex, toIndex) =>
@@ -364,7 +422,11 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
       const layers = [...state.layers]
       const [moved] = layers.splice(fromIndex, 1)
       layers.splice(toIndex, 0, moved)
-      return { layers }
+      return {
+        layers,
+        isDirty: true,
+        contentRevision: state.contentRevision + 1,
+      }
     }),
 
   moveActiveLayer: (delta) =>
@@ -376,7 +438,11 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
       const layers = [...state.layers]
       const [moved] = layers.splice(index, 1)
       layers.splice(target, 0, moved)
-      return { layers }
+      return {
+        layers,
+        isDirty: true,
+        contentRevision: state.contentRevision + 1,
+      }
     }),
 
   setSelection: (selection) => set({ selection }),
@@ -424,7 +490,13 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
         const baked = ops.shift()
         if (baked) pendingBake = [...pendingBake, baked]
       }
-      return { ops, redoStack: [], pendingBake }
+      return {
+        ops,
+        redoStack: [],
+        pendingBake,
+        isDirty: true,
+        contentRevision: state.contentRevision + 1,
+      }
     }),
 
   commitStroke: (stroke) => get().commitOp({ ...stroke, kind: 'stroke' }),
@@ -446,6 +518,8 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
         ops: state.ops.slice(0, -1),
         redoStack: [...state.redoStack, undone],
         selection: null,
+        isDirty: true,
+        contentRevision: state.contentRevision + 1,
       }
     }),
 
@@ -457,6 +531,8 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
         ops: [...state.ops, restored],
         redoStack: state.redoStack.slice(0, -1),
         selection: null,
+        isDirty: true,
+        contentRevision: state.contentRevision + 1,
       }
     }),
 
@@ -464,6 +540,62 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
 
   setView: (view) =>
     set({ view: { ...view, scale: clamp(view.scale, MIN_SCALE, MAX_SCALE) } }),
+
+  loadDocument: (payload) =>
+    set((state) => {
+      const nextBrushId =
+        payload.activeBrushId && state.brushPresets[payload.activeBrushId]
+          ? payload.activeBrushId
+          : state.activeBrushId
+      const nextPreset = state.brushPresets[nextBrushId]
+      const fallbackLayer = createDefaultLayer(1)
+      const layers = payload.layers.length > 0 ? payload.layers : [fallbackLayer]
+      const activeLayerId = layers.some((layer) => layer.id === payload.activeLayerId)
+        ? payload.activeLayerId
+        : layers[layers.length - 1].id
+
+      return {
+        ops: [],
+        redoStack: [],
+        pendingBake: [],
+        selection: null,
+        activeBrushId: nextBrushId,
+        brushConfig: nextPreset
+          ? { ...nextPreset, color: state.brushConfig.color }
+          : state.brushConfig,
+        documentWidth: payload.width,
+        documentHeight: payload.height,
+        documentDpi: payload.dpi,
+        layers,
+        activeLayerId,
+        nextLayerNumber: computeNextLayerNumber(layers),
+        loadedLayerBitmaps: payload.layerBitmaps,
+        filePath: payload.filePath,
+        documentName: payload.documentName,
+        isDirty: payload.isDirty ?? false,
+        contentRevision: 0,
+        autosaveStatus: 'idle',
+        lastSavedAt: null,
+        resetToken: state.resetToken + 1,
+      }
+    }),
+
+  clearLoadedLayerBitmaps: () => set({ loadedLayerBitmaps: [] }),
+
+  markDocumentSaved: (filePath, documentName) =>
+    set((state) => ({
+      filePath,
+      documentName: documentName ?? state.documentName,
+      isDirty: false,
+      autosaveStatus: 'saved',
+      lastSavedAt: Date.now(),
+    })),
+
+  setAutosaveStatus: (status, savedAt) =>
+    set((state) => ({
+      autosaveStatus: status,
+      lastSavedAt: savedAt ?? state.lastSavedAt,
+    })),
 
   reset: () =>
     set((state) => {
@@ -477,6 +609,16 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
         activeLayerId: freshLayer.id,
         nextLayerNumber: 2,
         selection: null,
+        documentWidth: DEFAULT_CANVAS_WIDTH,
+        documentHeight: DEFAULT_CANVAS_HEIGHT,
+        documentDpi: DEFAULT_DOCUMENT_DPI,
+        filePath: null,
+        documentName: DEFAULT_DOCUMENT_NAME,
+        isDirty: false,
+        contentRevision: 0,
+        autosaveStatus: 'idle',
+        lastSavedAt: null,
+        loadedLayerBitmaps: [],
         resetToken: state.resetToken + 1,
       }
     }),

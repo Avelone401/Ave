@@ -45,10 +45,10 @@ Gradyan yok. Doku yok. Renkli ikon yok.
 
 | | |
 |---|---|
-| Biten | v0.1 → **v0.7** — tuval, tasarım dili, Tauri `.exe`, panel sistemi, Focus Mode, renk seçici, katmanlar, serbest seçim ve **6 fırça seti** |
-| Sıradaki | **v0.8 — `.ora` kaydet/aç + otomatik kayıt (`AVE-009`)** |
+| Biten | v0.1 → **v0.8** — tuval, tasarım dili, Tauri `.exe`, panel sistemi, Focus Mode, renk seçici, katmanlar, serbest seçim, 6 fırça seti ve **`.ora` kaydet/aç + otomatik kayıt** (`3.67 MB` `.exe`, ortalama `326 ms` açılış) |
+| Sıradaki | **v0.9 — Yeni Belge penceresi + gerçek dosyalarla Ana Ekran (`AVE-010`)** |
 
-> Masaüstündeki **Ave** kısayolu ile doğrudan açılabilir. Sıradaki görev dosyası (`AVE-009`) henüz yazılmadı.
+> Masaüstündeki **Ave** kısayolu ile doğrudan açılabilir. Son tamamlanan görev: [AVE-009](Task/AVE-009_Ora_And_Autosave.md). Sıradaki görev dosyası (`AVE-010`) henüz yazılmadı.
 
 ---
 

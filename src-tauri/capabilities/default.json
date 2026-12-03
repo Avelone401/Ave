@@ -10,7 +10,10 @@
     "core:window:allow-toggle-maximize",
     "core:window:allow-close",
     "core:window:allow-is-maximized",
+    "core:window:allow-destroy",
+    "dialog:allow-open",
     "dialog:allow-save",
+    "fs:allow-read-file",
     "fs:allow-write-file",
     "window-state:default"
   ]

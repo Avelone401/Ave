@@ -3,8 +3,12 @@ import { isIdentityTransform, stepBrushSize } from '@/domain'
 import { useDrawingStore, useWorkspaceStore } from '@/state'
 
 export type DrawingShortcutActions = {
-  onExport?: () => void
   onNewDocument?: () => void
+  onOpen?: () => void
+  onSave?: () => void
+  onSaveAs?: () => void
+  onExport?: () => void
+  onExportJpeg?: () => void
   onZoomIn?: () => void
   onZoomOut?: () => void
   onResetZoom?: () => void
@@ -98,6 +102,26 @@ export function useDrawingShortcuts(actions: DrawingShortcutActions = {}) {
         if (lower === 'n') {
           event.preventDefault()
           actionsRef.current.onNewDocument?.()
+          return
+        }
+        if (lower === 'o') {
+          event.preventDefault()
+          actionsRef.current.onOpen?.()
+          return
+        }
+        if (lower === 's' && event.shiftKey) {
+          event.preventDefault()
+          actionsRef.current.onSaveAs?.()
+          return
+        }
+        if (lower === 's') {
+          event.preventDefault()
+          actionsRef.current.onSave?.()
+          return
+        }
+        if (lower === 'e' && event.shiftKey) {
+          event.preventDefault()
+          actionsRef.current.onExportJpeg?.()
           return
         }
         if (lower === 'e') {

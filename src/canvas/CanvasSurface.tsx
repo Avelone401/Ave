@@ -22,8 +22,12 @@ import {
   type StrokePoint,
   type ViewTransform,
 } from '@/domain'
-import { savePng } from '@/platform/files'
+import { saveJpeg, savePng } from '@/platform/files'
 import { useDrawingStore, useWorkspaceStore } from '@/state'
+import {
+  canvasToImageBytes,
+  encodeOraFromLayerCanvases,
+} from './oraCodec'
 import {
   extractCutoutFromCanvas,
   renderCutoutPreview,
@@ -32,7 +36,6 @@ import {
 import { renderStroke } from './renderStroke'
 import styles from './CanvasSurface.module.css'
 
-const CANVAS_SIZE = 2048
 const MIN_SCALE = 0.1
 const MAX_SCALE = 8
 
@@ -40,11 +43,15 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value))
 }
 
-function createOffscreenCanvas(dpr: number): HTMLCanvasElement {
+function createOffscreenCanvas(
+  width: number,
+  height: number,
+  dpr: number,
+): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
-  canvas.width = CANVAS_SIZE * dpr
-  canvas.height = CANVAS_SIZE * dpr
-  canvas.getContext('2d')?.scale(dpr, dpr)
+  canvas.width = Math.max(1, Math.round(width * dpr))
+  canvas.height = Math.max(1, Math.round(height * dpr))
+  canvas.getContext('2d')?.setTransform(dpr, 0, 0, dpr, 0, 0)
   return canvas
 }
 
@@ -78,6 +85,9 @@ type TransformDragState = {
 
 export type CanvasSurfaceHandle = {
   exportPng: () => void
+  exportJpeg: () => void
+  serializeOra: () => Promise<Uint8Array>
+  hasPendingTransform: () => boolean
   zoomIn: () => void
   zoomOut: () => void
   resetZoom: () => void
@@ -127,13 +137,32 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     const layers = useDrawingStore((state) => state.layers)
     const selection = useDrawingStore((state) => state.selection)
     const view = useDrawingStore((state) => state.view)
+    const docWidth = useDrawingStore((state) => state.documentWidth)
+    const docHeight = useDrawingStore((state) => state.documentHeight)
+    const loadedLayerBitmaps = useDrawingStore((state) => state.loadedLayerBitmaps)
     const resetToken = useDrawingStore((state) => state.resetToken)
     const isFirstResetRef = useRef(true)
+    const loadingBitmapsPromiseRef = useRef<Promise<void> | null>(null)
+    const loadGenerationRef = useRef(0)
 
-    function ensureCanvas(map: Map<string, HTMLCanvasElement>, layerId: string) {
+    function ensureCanvas(
+      map: Map<string, HTMLCanvasElement>,
+      layerId: string,
+      width?: number,
+      height?: number,
+    ) {
+      const store = useDrawingStore.getState()
+      const w = width ?? store.documentWidth
+      const h = height ?? store.documentHeight
+      const expectedW = Math.max(1, Math.round(w * dprRef.current))
+      const expectedH = Math.max(1, Math.round(h * dprRef.current))
       let canvas = map.get(layerId)
-      if (!canvas) {
-        canvas = createOffscreenCanvas(dprRef.current)
+      if (!canvas || canvas.width !== expectedW || canvas.height !== expectedH) {
+        if (canvas) {
+          canvas.width = 0
+          canvas.height = 0
+        }
+        canvas = createOffscreenCanvas(w, h, dprRef.current)
         map.set(layerId, canvas)
       }
       return canvas
@@ -146,10 +175,13 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       const committedCtx = committedCanvasRef.current?.getContext('2d')
       if (!committedCtx) return
 
-      committedCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
-      const currentLayers = useDrawingStore.getState().layers
+      const state = useDrawingStore.getState()
+      const w = state.documentWidth
+      const h = state.documentHeight
 
-      for (const layer of currentLayers) {
+      committedCtx.clearRect(0, 0, w, h)
+
+      for (const layer of state.layers) {
         if (!layer.visible || layer.opacity <= 0) continue
         const source =
           activePreview && activePreview.layerId === layer.id
@@ -161,7 +193,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         committedCtx.globalAlpha = layer.opacity
         committedCtx.globalCompositeOperation =
           layer.blendMode === 'multiply' ? 'multiply' : 'source-over'
-        committedCtx.drawImage(source, 0, 0, CANVAS_SIZE, CANVAS_SIZE)
+        committedCtx.drawImage(source, 0, 0, w, h)
         committedCtx.restore()
       }
     }
@@ -184,11 +216,12 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       const previewCtx = preview?.getContext('2d')
       if (!preview || !previewCtx) return
 
+      const { documentWidth: w, documentHeight: h } = useDrawingStore.getState()
       const cutout = ensureFloatingCutout(sel)
-      previewCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
+      previewCtx.clearRect(0, 0, w, h)
       const layerCanvas = layerCanvasesRef.current.get(sel.layerId)
       if (layerCanvas) {
-        previewCtx.drawImage(layerCanvas, 0, 0, CANVAS_SIZE, CANVAS_SIZE)
+        previewCtx.drawImage(layerCanvas, 0, 0, w, h)
       }
       renderCutoutPreview(
         previewCtx,
@@ -198,6 +231,95 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         sel.transform,
       )
       compositeAllLayers({ layerId: sel.layerId, canvas: preview })
+    }
+
+    function rebuildLayerBuffersAndComposite() {
+      const state = useDrawingStore.getState()
+      const currentLayers = state.layers
+      const currentOps = state.ops
+      const currentPendingBake = state.pendingBake
+      const w = state.documentWidth
+      const h = state.documentHeight
+
+      const activeIds = new Set(currentLayers.map((l) => l.id))
+
+      if (currentPendingBake.length > 0) {
+        for (const baked of currentPendingBake) {
+          const targetLayerIds =
+            baked.kind === 'separate-layer'
+              ? [baked.sourceLayerId, baked.targetLayerId]
+              : [baked.layerId]
+          for (const lid of targetLayerIds) {
+            if (!activeIds.has(lid)) continue
+            const base = ensureCanvas(baseCanvasesRef.current, lid, w, h)
+            const baseCtx = base.getContext('2d')
+            if (baseCtx) renderLayerOp(baseCtx, baked, lid, stampCacheRef.current)
+          }
+        }
+        state.clearPendingBake()
+      }
+
+      for (const map of [baseCanvasesRef.current, layerCanvasesRef.current]) {
+        for (const [id, canvas] of map.entries()) {
+          if (!activeIds.has(id)) {
+            canvas.width = 0
+            canvas.height = 0
+            map.delete(id)
+          }
+        }
+      }
+
+      const opsByLayer = new Map<string, CanvasOp[]>()
+      function pushOp(lid: string, op: CanvasOp) {
+        if (!activeIds.has(lid)) return
+        let list = opsByLayer.get(lid)
+        if (!list) {
+          list = []
+          opsByLayer.set(lid, list)
+        }
+        list.push(op)
+      }
+
+      for (const op of currentOps) {
+        if (op.kind === 'separate-layer') {
+          pushOp(op.sourceLayerId, op)
+          if (op.targetLayerId !== op.sourceLayerId) {
+            pushOp(op.targetLayerId, op)
+          }
+        } else {
+          pushOp(op.layerId, op)
+        }
+      }
+
+      for (const layer of currentLayers) {
+        const layerOps = opsByLayer.get(layer.id) ?? []
+        const base = baseCanvasesRef.current.get(layer.id)
+        if (!base && layerOps.length === 0) {
+          const existing = layerCanvasesRef.current.get(layer.id)
+          if (existing) {
+            existing.width = 0
+            existing.height = 0
+            layerCanvasesRef.current.delete(layer.id)
+          }
+          continue
+        }
+
+        const layerCanvas = ensureCanvas(layerCanvasesRef.current, layer.id, w, h)
+        const ctx = layerCanvas.getContext('2d')
+        if (!ctx) continue
+        ctx.clearRect(0, 0, w, h)
+        if (base) ctx.drawImage(base, 0, 0, w, h)
+        for (const op of layerOps) {
+          renderLayerOp(ctx, op, layer.id, stampCacheRef.current)
+        }
+      }
+
+      const currentSel = useDrawingStore.getState().selection
+      if (currentSel && !isIdentityTransform(currentSel.transform)) {
+        renderFloatingSelectionPreview(currentSel)
+      } else {
+        compositeAllLayers()
+      }
     }
 
     function commitPendingSelectionTransform(): boolean {
@@ -232,14 +354,15 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       if (rect.width === 0 || rect.height === 0) return
       hasFitRef.current = true
 
+      const { documentWidth: w, documentHeight: h } = useDrawingStore.getState()
       const fitScale = clamp(
-        (Math.min(rect.width, rect.height) * 0.95) / CANVAS_SIZE,
+        Math.min((rect.width * 0.95) / w, (rect.height * 0.95) / h),
         MIN_SCALE,
         MAX_SCALE,
       )
       useDrawingStore.getState().setView({
-        x: (rect.width - CANVAS_SIZE * fitScale) / 2,
-        y: (rect.height - CANVAS_SIZE * fitScale) / 2,
+        x: (rect.width - w * fitScale) / 2,
+        y: (rect.height - h * fitScale) / 2,
         scale: fitScale,
       })
     }
@@ -270,9 +393,10 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       const rect = el.getBoundingClientRect()
       if (rect.width === 0 || rect.height === 0) return
 
+      const { documentWidth: w, documentHeight: h } = useDrawingStore.getState()
       useDrawingStore.getState().setView({
-        x: (rect.width - CANVAS_SIZE) / 2,
-        y: (rect.height - CANVAS_SIZE) / 2,
+        x: (rect.width - w) / 2,
+        y: (rect.height - h) / 2,
         scale: 1,
       })
     }
@@ -280,15 +404,6 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     useLayoutEffect(() => {
       const dpr = window.devicePixelRatio || 1
       dprRef.current = dpr
-
-      previewLayerCanvasRef.current = createOffscreenCanvas(dpr)
-
-      const committed = committedCanvasRef.current
-      if (committed) {
-        committed.width = CANVAS_SIZE * dpr
-        committed.height = CANVAS_SIZE * dpr
-        committed.getContext('2d')?.scale(dpr, dpr)
-      }
 
       const baseMap = baseCanvasesRef.current
       const layerMap = layerCanvasesRef.current
@@ -306,6 +421,29 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     }, [])
 
     useLayoutEffect(() => {
+      const dpr = window.devicePixelRatio || 1
+      dprRef.current = dpr
+      const targetW = Math.max(1, Math.round(docWidth * dpr))
+      const targetH = Math.max(1, Math.round(docHeight * dpr))
+
+      const preview = previewLayerCanvasRef.current
+      if (!preview || preview.width !== targetW || preview.height !== targetH) {
+        if (preview) {
+          preview.width = 0
+          preview.height = 0
+        }
+        previewLayerCanvasRef.current = createOffscreenCanvas(docWidth, docHeight, dpr)
+      }
+
+      const committed = committedCanvasRef.current
+      if (committed) {
+        committed.width = targetW
+        committed.height = targetH
+        committed.getContext('2d')?.setTransform(dpr, 0, 0, dpr, 0, 0)
+      }
+    }, [docWidth, docHeight])
+
+    useLayoutEffect(() => {
       if (hasFitRef.current) return
       fitToViewport()
     }, [])
@@ -315,16 +453,14 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         isFirstResetRef.current = false
         return
       }
+      loadGenerationRef.current += 1
       disposeCanvasMap(baseCanvasesRef.current)
       disposeCanvasMap(layerCanvasesRef.current)
       disposeCanvasMap(stampCacheRef.current)
       floatingCutoutRef.current = null
-      previewLayerCanvasRef.current
-        ?.getContext('2d')
-        ?.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
-      committedCanvasRef.current
-        ?.getContext('2d')
-        ?.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
+      const { documentWidth: w, documentHeight: h } = useDrawingStore.getState()
+      previewLayerCanvasRef.current?.getContext('2d')?.clearRect(0, 0, w, h)
+      committedCanvasRef.current?.getContext('2d')?.clearRect(0, 0, w, h)
       hasFitRef.current = false
       fitToViewport()
     }, [resetToken])
@@ -334,98 +470,57 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       if (currentStrokeRef.current) {
         currentStrokeRef.current = null
         activePointerIdRef.current = null
-        previewLayerCanvasRef.current
-          ?.getContext('2d')
-          ?.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
+        const { documentWidth: w, documentHeight: h } = useDrawingStore.getState()
+        previewLayerCanvasRef.current?.getContext('2d')?.clearRect(0, 0, w, h)
       }
-      const activeIds = new Set(layers.map((l) => l.id))
+      rebuildLayerBuffersAndComposite()
+    }, [ops, pendingBake, layers, docWidth, docHeight])
 
-      if (pendingBake.length > 0) {
-        for (const baked of pendingBake) {
-          const targetLayerIds =
-            baked.kind === 'separate-layer'
-              ? [baked.sourceLayerId, baked.targetLayerId]
-              : [baked.layerId]
-          for (const lid of targetLayerIds) {
-            if (!activeIds.has(lid)) continue
-            const base = ensureCanvas(baseCanvasesRef.current, lid)
+    // Hydrate loaded bitmap layers (from `.ora` or image import) into base canvases.
+    useEffect(() => {
+      if (loadedLayerBitmaps.length === 0) return
+
+      const generation = ++loadGenerationRef.current
+      const w = docWidth
+      const h = docHeight
+      const bitmaps = loadedLayerBitmaps
+
+      const promise = (async () => {
+        for (const item of bitmaps) {
+          if (loadGenerationRef.current !== generation) return
+          const copy = new Uint8Array(item.pngBytes.byteLength)
+          copy.set(item.pngBytes)
+          const blob = new Blob([copy], { type: 'image/png' })
+          const bitmap = await createImageBitmap(blob)
+          try {
+            if (loadGenerationRef.current !== generation) return
+            const base = ensureCanvas(baseCanvasesRef.current, item.layerId, w, h)
             const baseCtx = base.getContext('2d')
-            if (baseCtx) renderLayerOp(baseCtx, baked, lid, stampCacheRef.current)
+            if (baseCtx) {
+              baseCtx.drawImage(bitmap, item.offsetX, item.offsetY)
+            }
+          } finally {
+            bitmap.close()
           }
         }
-        useDrawingStore.getState().clearPendingBake()
-      }
+        if (loadGenerationRef.current !== generation) return
+        rebuildLayerBuffersAndComposite()
+        useDrawingStore.getState().clearLoadedLayerBitmaps()
+      })()
 
-      for (const map of [baseCanvasesRef.current, layerCanvasesRef.current]) {
-        for (const [id, canvas] of map.entries()) {
-          if (!activeIds.has(id)) {
-            canvas.width = 0
-            canvas.height = 0
-            map.delete(id)
-          }
+      loadingBitmapsPromiseRef.current = promise.finally(() => {
+        if (loadingBitmapsPromiseRef.current === promise) {
+          loadingBitmapsPromiseRef.current = null
         }
-      }
-
-      const opsByLayer = new Map<string, CanvasOp[]>()
-      function pushOp(lid: string, op: CanvasOp) {
-        if (!activeIds.has(lid)) return
-        let list = opsByLayer.get(lid)
-        if (!list) {
-          list = []
-          opsByLayer.set(lid, list)
-        }
-        list.push(op)
-      }
-
-      for (const op of ops) {
-        if (op.kind === 'separate-layer') {
-          pushOp(op.sourceLayerId, op)
-          if (op.targetLayerId !== op.sourceLayerId) {
-            pushOp(op.targetLayerId, op)
-          }
-        } else {
-          pushOp(op.layerId, op)
-        }
-      }
-
-      for (const layer of layers) {
-        const layerOps = opsByLayer.get(layer.id) ?? []
-        const base = baseCanvasesRef.current.get(layer.id)
-        if (!base && layerOps.length === 0) {
-          const existing = layerCanvasesRef.current.get(layer.id)
-          if (existing) {
-            existing.width = 0
-            existing.height = 0
-            layerCanvasesRef.current.delete(layer.id)
-          }
-          continue
-        }
-
-        const layerCanvas = ensureCanvas(layerCanvasesRef.current, layer.id)
-        const ctx = layerCanvas.getContext('2d')
-        if (!ctx) continue
-        ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
-        if (base) ctx.drawImage(base, 0, 0, CANVAS_SIZE, CANVAS_SIZE)
-        for (const op of layerOps) {
-          renderLayerOp(ctx, op, layer.id, stampCacheRef.current)
-        }
-      }
-
-      const currentSel = useDrawingStore.getState().selection
-      if (currentSel && !isIdentityTransform(currentSel.transform)) {
-        renderFloatingSelectionPreview(currentSel)
-      } else {
-        compositeAllLayers()
-      }
-    }, [ops, pendingBake, layers])
+      })
+    }, [loadedLayerBitmaps, docWidth, docHeight, resetToken])
 
     // Keep live preview synced when selection transform changes (e.g. Çevir) or reverts.
     useEffect(() => {
       if (!selection || isIdentityTransform(selection.transform)) {
         floatingCutoutRef.current = null
-        previewLayerCanvasRef.current
-          ?.getContext('2d')
-          ?.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
+        const { documentWidth: w, documentHeight: h } = useDrawingStore.getState()
+        previewLayerCanvasRef.current?.getContext('2d')?.clearRect(0, 0, w, h)
         compositeAllLayers()
         return
       }
@@ -516,10 +611,11 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       const stroke = currentStrokeRef.current
       if (!preview || !previewCtx || !stroke) return
 
-      previewCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
+      const { documentWidth: w, documentHeight: h } = useDrawingStore.getState()
+      previewCtx.clearRect(0, 0, w, h)
       const layerCanvas = layerCanvasesRef.current.get(stroke.layerId)
       if (layerCanvas) {
-        previewCtx.drawImage(layerCanvas, 0, 0, CANVAS_SIZE, CANVAS_SIZE)
+        previewCtx.drawImage(layerCanvas, 0, 0, w, h)
       }
       renderStroke(previewCtx, stroke)
       compositeAllLayers({ layerId: stroke.layerId, canvas: preview })
@@ -812,9 +908,8 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
 
       const stroke = currentStrokeRef.current
       currentStrokeRef.current = null
-      previewLayerCanvasRef.current
-        ?.getContext('2d')
-        ?.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
+      const { documentWidth: w, documentHeight: h } = useDrawingStore.getState()
+      previewLayerCanvasRef.current?.getContext('2d')?.clearRect(0, 0, w, h)
 
       if (stroke && stroke.points.length > 0) {
         useDrawingStore.getState().commitStroke(stroke)
@@ -912,8 +1007,16 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           }
           floatingCutoutRef.current = null
 
-          const pasteCenterX = clamp(clip.originX + 24, clip.width / 2, CANVAS_SIZE - clip.width / 2)
-          const pasteCenterY = clamp(clip.originY + 24, clip.height / 2, CANVAS_SIZE - clip.height / 2)
+          const pasteCenterX = clamp(
+            clip.originX + 24,
+            clip.width / 2,
+            store.documentWidth - clip.width / 2,
+          )
+          const pasteCenterY = clamp(
+            clip.originY + 24,
+            clip.height / 2,
+            store.documentHeight - clip.height / 2,
+          )
           const cutoutId = makeOpId('paste-cutout')
           const pixels = new Uint8ClampedArray(clip.pixels)
 
@@ -992,21 +1095,45 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         exportPng: () => {
           const committed = committedCanvasRef.current
           if (!committed) return
-
-          const exportCanvas = document.createElement('canvas')
-          exportCanvas.width = committed.width
-          exportCanvas.height = committed.height
-          const ctx = exportCanvas.getContext('2d')
-          if (!ctx) return
-
-          ctx.fillStyle = '#ffffff'
-          ctx.fillRect(0, 0, exportCanvas.width, exportCanvas.height)
-          ctx.drawImage(committed, 0, 0)
-
-          exportCanvas.toBlob((blob) => {
-            if (!blob) return
-            void blob.arrayBuffer().then((buffer) => savePng(new Uint8Array(buffer), 'cizim.png'))
-          }, 'image/png')
+          const { documentWidth: w, documentHeight: h, documentName } =
+            useDrawingStore.getState()
+          void canvasToImageBytes(committed, w, h, 'image/png', '#ffffff').then(
+            (bytes) => savePng(bytes, `${documentName}.png`),
+          )
+        },
+        exportJpeg: () => {
+          const committed = committedCanvasRef.current
+          if (!committed) return
+          const { documentWidth: w, documentHeight: h, documentName } =
+            useDrawingStore.getState()
+          void canvasToImageBytes(committed, w, h, 'image/jpeg', '#ffffff', 0.92).then(
+            (bytes) => saveJpeg(bytes, `${documentName}.jpg`),
+          )
+        },
+        serializeOra: async () => {
+          if (loadingBitmapsPromiseRef.current) {
+            await loadingBitmapsPromiseRef.current
+          }
+          const committed = committedCanvasRef.current
+          if (!committed) {
+            throw new Error('Tuval henüz hazır değil.')
+          }
+          rebuildLayerBuffersAndComposite()
+          const state = useDrawingStore.getState()
+          return encodeOraFromLayerCanvases({
+            width: state.documentWidth,
+            height: state.documentHeight,
+            dpi: state.documentDpi,
+            layers: state.layers,
+            layerCanvases: layerCanvasesRef.current,
+            compositeCanvas: committed,
+            activeLayerId: state.activeLayerId,
+            activeBrushId: state.activeBrushId,
+          })
+        },
+        hasPendingTransform: () => {
+          const sel = useDrawingStore.getState().selection
+          return Boolean(sel && !isIdentityTransform(sel.transform))
         },
       }),
       [],
@@ -1041,14 +1168,18 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       >
         <div
           className={styles.stage}
-          style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
+          style={{
+            width: `${docWidth}px`,
+            height: `${docHeight}px`,
+            transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
+          }}
         >
           <canvas ref={committedCanvasRef} className={styles.canvas} />
 
           {(liveLassoPath || selectionSvg) && (
             <svg
               className={styles.selectionOverlay}
-              viewBox={`0 0 ${CANVAS_SIZE} ${CANVAS_SIZE}`}
+              viewBox={`0 0 ${docWidth} ${docHeight}`}
               aria-hidden="true"
             >
               {liveLassoPath && (

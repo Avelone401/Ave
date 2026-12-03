@@ -18,6 +18,8 @@ type TitleBarProps = {
 /** Custom frameless window title bar with integrated menu bar and window controls. */
 export function TitleBar({ menuActions }: TitleBarProps) {
   const scale = useDrawingStore((state) => state.view.scale)
+  const documentName = useDrawingStore((state) => state.documentName)
+  const isDirty = useDrawingStore((state) => state.isDirty)
   const setFocusMode = useWorkspaceStore((state) => state.setFocusMode)
   const [isMaximized, setIsMaximized] = useState(false)
   const [activeDialog, setActiveDialog] = useState<InfoDialogKind | null>(null)
@@ -82,7 +84,7 @@ export function TitleBar({ menuActions }: TitleBarProps) {
         </div>
 
         <div className={styles.documentTitle} data-tauri-drag-region>
-          {menuActions ? 'Adsız Çizim' : ''}
+          {menuActions ? `${documentName}${isDirty ? ' •' : ''}` : ''}
         </div>
 
         <div className={styles.trailing}>

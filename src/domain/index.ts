@@ -57,3 +57,23 @@ export {
 } from './color'
 export type { BlendMode, Layer } from './layer'
 export { createDefaultLayer } from './layer'
+export type { AutosaveStatus, LoadedLayerBitmap } from './document'
+export {
+  DEFAULT_CANVAS_WIDTH,
+  DEFAULT_CANVAS_HEIGHT,
+  MAX_CANVAS_DIMENSION,
+  DEFAULT_DOCUMENT_DPI,
+  DEFAULT_DOCUMENT_NAME,
+  extractDocumentNameFromPath,
+  computeNextLayerNumber,
+} from './document'
+export type { ZipEntryInput, InflateRawFn } from './zip'
+export { crc32, createZip, readZip } from './zip'
+export type {
+  OraLayerInput,
+  OraDocumentInput,
+  OraParsedLayer,
+  OraParsedDocument,
+  ParsedStackXml,
+} from './ora'
+export { ORA_MIMETYPE, buildStackXml, parseStackXml, encodeOra, decodeOra } from './ora'

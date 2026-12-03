@@ -1,7 +1,9 @@
 import { useMemo, useRef } from 'react'
+import { useAutosave } from '@/hooks/useAutosave'
+import { useDocumentActions } from '@/hooks/useDocumentActions'
 import { useDrawingShortcuts } from '@/hooks/useDrawingShortcuts'
 import { CanvasSurface, type CanvasSurfaceHandle } from '@/canvas'
-import { useHomeStore, useWorkspaceStore } from '@/state'
+import { useWorkspaceStore } from '@/state'
 import { BrushPanel } from '../panels/BrushPanel'
 import { ColorPickerPanel } from '../panels/ColorPickerPanel'
 import { FocusModeRestoreButton } from '../panels/FocusModeRestoreButton'
@@ -21,12 +23,13 @@ export function DrawingView() {
   const workspaceRef = useRef<HTMLDivElement>(null)
 
   const focusMode = useWorkspaceStore((state) => state.focusMode)
-  const openNewDocument = useHomeStore((state) => state.openNewDocument)
+  const docActions = useDocumentActions(canvasRef)
+
+  useAutosave(canvasRef)
 
   const menuActions = useMemo<DrawingMenuActions>(
     () => ({
-      onNewDocument: () => openNewDocument(),
-      onExport: () => canvasRef.current?.exportPng(),
+      ...docActions,
       onZoomIn: () => canvasRef.current?.zoomIn(),
       onZoomOut: () => canvasRef.current?.zoomOut(),
       onResetZoom: () => canvasRef.current?.resetZoom(),
@@ -37,7 +40,7 @@ export function DrawingView() {
       onDeleteSelection: () => canvasRef.current?.deleteSelection(),
       onDeselect: () => canvasRef.current?.applySelectionTransform(),
     }),
-    [openNewDocument],
+    [docActions],
   )
 
   const selectionActions = useMemo<SelectionContextActions>(
