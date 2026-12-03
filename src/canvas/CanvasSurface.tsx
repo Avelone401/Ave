@@ -331,6 +331,13 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
 
     // Rebuild per-layer buffers from operations and composite all visible layers.
     useEffect(() => {
+      if (currentStrokeRef.current) {
+        currentStrokeRef.current = null
+        activePointerIdRef.current = null
+        previewLayerCanvasRef.current
+          ?.getContext('2d')
+          ?.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
+      }
       const activeIds = new Set(layers.map((l) => l.id))
 
       if (pendingBake.length > 0) {
@@ -412,9 +419,9 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       }
     }, [ops, pendingBake, layers])
 
-    // Keep live preview synced when selection transform changes (e.g. Çevir) or cancels.
+    // Keep live preview synced when selection transform changes (e.g. Çevir) or reverts.
     useEffect(() => {
-      if (!selection) {
+      if (!selection || isIdentityTransform(selection.transform)) {
         floatingCutoutRef.current = null
         previewLayerCanvasRef.current
           ?.getContext('2d')
@@ -422,9 +429,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         compositeAllLayers()
         return
       }
-      if (!isIdentityTransform(selection.transform)) {
-        renderFloatingSelectionPreview(selection)
-      }
+      renderFloatingSelectionPreview(selection)
     }, [selection])
 
     useEffect(() => {
@@ -548,6 +553,13 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     }
 
     function handlePointerDown(event: React.PointerEvent<HTMLDivElement>) {
+      if (
+        document.activeElement instanceof HTMLElement &&
+        document.activeElement !== viewportRef.current
+      ) {
+        document.activeElement.blur()
+      }
+
       if (event.pointerType === 'touch') {
         touchPointsRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
         if (touchPointsRef.current.size === 2) {

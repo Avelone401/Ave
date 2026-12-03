@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { isIdentityTransform } from '@/domain'
 import { useDrawingStore, useHomeStore, useWorkspaceStore } from '@/state'
 import type { InfoDialogKind } from './InfoDialog'
 import styles from './MenuBar.module.css'
@@ -43,7 +44,11 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
   const goHome = useHomeStore((state) => state.goHome)
   const undo = useDrawingStore((state) => state.undo)
   const redo = useDrawingStore((state) => state.redo)
-  const canUndo = useDrawingStore((state) => state.ops.length > 0)
+  const canUndo = useDrawingStore(
+    (state) =>
+      state.ops.length > 0 ||
+      (state.selection !== null && !isIdentityTransform(state.selection.transform)),
+  )
   const canRedo = useDrawingStore((state) => state.redoStack.length > 0)
   const hasSelection = useDrawingStore((state) => state.selection !== null)
   const hasClipboard = useDrawingStore((state) => state.clipboard !== null)

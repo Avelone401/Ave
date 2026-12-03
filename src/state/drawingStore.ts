@@ -3,11 +3,13 @@ import {
   DEFAULT_BRUSH_CONFIG,
   DEFAULT_ERASER_CONFIG,
   DEFAULT_HSV_COLOR,
+  DEFAULT_SELECTION_TRANSFORM,
   clampBrushSize,
   clampHsv,
   createDefaultLayer,
   hexToHsv,
   hsvToHex,
+  isIdentityTransform,
   type BlendMode,
   type BrushConfig,
   type CanvasOp,
@@ -353,11 +355,21 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
 
   undo: () =>
     set((state) => {
+      if (state.selection && !isIdentityTransform(state.selection.transform)) {
+        return {
+          selection: {
+            ...state.selection,
+            mode: 'idle',
+            transform: { ...DEFAULT_SELECTION_TRANSFORM },
+          },
+        }
+      }
       if (state.ops.length === 0) return state
       const undone = state.ops[state.ops.length - 1]
       return {
         ops: state.ops.slice(0, -1),
         redoStack: [...state.redoStack, undone],
+        selection: null,
       }
     }),
 
@@ -368,6 +380,7 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
       return {
         ops: [...state.ops, restored],
         redoStack: state.redoStack.slice(0, -1),
+        selection: null,
       }
     }),
 

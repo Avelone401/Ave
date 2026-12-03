@@ -38,15 +38,27 @@ export function useDrawingShortcuts(actions: DrawingShortcutActions = {}) {
       if (isTextInputTarget(event.target)) return
 
       const lower = event.key.toLowerCase()
+      const hasPrimaryMod = (event.ctrlKey || event.metaKey) && !event.altKey
 
-      if (event.ctrlKey || event.metaKey) {
-        if (lower === 'z' && !event.shiftKey) {
+      if (hasPrimaryMod) {
+        const isZ =
+          lower === 'z' ||
+          event.key === '\u001a' ||
+          (event.code === 'KeyZ' && !/^[a-z]$/i.test(event.key))
+        const isY =
+          lower === 'y' ||
+          event.key === '\u0019' ||
+          (event.code === 'KeyY' && !/^[a-z]$/i.test(event.key))
+
+        if (isZ && !event.shiftKey) {
           event.preventDefault()
+          event.stopPropagation()
           undo()
           return
         }
-        if (lower === 'y' || (lower === 'z' && event.shiftKey)) {
+        if (isY || (isZ && event.shiftKey)) {
           event.preventDefault()
+          event.stopPropagation()
           redo()
           return
         }
@@ -193,7 +205,7 @@ export function useDrawingShortcuts(actions: DrawingShortcutActions = {}) {
       }
     }
 
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    window.addEventListener('keydown', handleKeyDown, true)
+    return () => window.removeEventListener('keydown', handleKeyDown, true)
   }, [setTool, undo, redo])
 }

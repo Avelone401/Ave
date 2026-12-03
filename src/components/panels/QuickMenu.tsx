@@ -1,5 +1,5 @@
 import type { RefObject } from 'react'
-import { hsvToHex } from '@/domain'
+import { hsvToHex, isIdentityTransform } from '@/domain'
 import { useDrawingStore, useWorkspaceStore } from '@/state'
 import { FloatingPanel } from './FloatingPanel'
 import styles from './QuickMenu.module.css'
@@ -129,7 +129,11 @@ export function QuickMenu({ containerRef }: QuickMenuProps) {
   const setTool = useDrawingStore((state) => state.setTool)
   const undo = useDrawingStore((state) => state.undo)
   const redo = useDrawingStore((state) => state.redo)
-  const canUndo = useDrawingStore((state) => state.ops.length > 0)
+  const canUndo = useDrawingStore(
+    (state) =>
+      state.ops.length > 0 ||
+      (state.selection !== null && !isIdentityTransform(state.selection.transform)),
+  )
   const canRedo = useDrawingStore((state) => state.redoStack.length > 0)
   const currentColor = useDrawingStore((state) => state.currentColor)
   const currentHex = hsvToHex(currentColor)
