@@ -27,6 +27,16 @@
   transform: translateX(-50%);
 }
 
+.topRight {
+  top: var(--ave-space-4);
+  right: var(--ave-space-4);
+}
+
+.bottomRight {
+  right: var(--ave-space-4);
+  bottom: var(--ave-space-4);
+}
+
 .normal {
   opacity: 1;
 }

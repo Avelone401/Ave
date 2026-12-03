@@ -45,10 +45,10 @@ Gradyan yok. Doku yok. Renkli ikon yok.
 
 | | |
 |---|---|
-| Biten | v0.1 — çizim döngüsü · v0.2 — düzeltmeler, tasarım dili, fırça/silgi boyutu · v0.3 — Tauri kabuğu · **v0.4 — panel sistemi, Focus Mode ve menü çubuğu** |
-| Sıradaki | **v0.5 — Renk seçici (`AVE-005`) ve Katmanlar (`AVE-006`)** |
+| Biten | v0.1 — çizim döngüsü · v0.2 — düzeltmeler, tasarım dili, boyut · v0.3 — Tauri kabuğu · v0.4 — panel sistemi · **v0.5 — renk seçici ve katmanlar** |
+| Sıradaki | **v0.6 — Serbest seçim ve bağlam menüsü (`AVE-007`)** |
 
-> Masaüstündeki **Ave** kısayolu ile doğrudan açılabilir. Sıradaki görev dosyaları (`AVE-005` / `AVE-006`) henüz yazılmadı.
+> Masaüstündeki **Ave** kısayolu ile doğrudan açılabilir. Sıradaki görev dosyası (`AVE-007`) henüz yazılmadı.
 
 ---
 

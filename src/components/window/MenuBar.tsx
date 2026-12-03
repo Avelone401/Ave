@@ -12,7 +12,7 @@ export type DrawingMenuActions = {
   onFitView: () => void
 }
 
-type MenuId = 'ave' | 'dosya' | 'duzenle' | 'gorunum' | 'yardim'
+type MenuId = 'ave' | 'dosya' | 'duzenle' | 'gorunum' | 'katman' | 'yardim'
 
 type MenuEntry =
   | {
@@ -41,11 +41,25 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
   const canUndo = useDrawingStore((state) => state.strokes.length > 0)
   const canRedo = useDrawingStore((state) => state.redoStack.length > 0)
 
+  const layers = useDrawingStore((state) => state.layers)
+  const activeLayerId = useDrawingStore((state) => state.activeLayerId)
+  const addLayer = useDrawingStore((state) => state.addLayer)
+  const deleteLayer = useDrawingStore((state) => state.deleteLayer)
+  const toggleLayerVisibility = useDrawingStore((state) => state.toggleLayerVisibility)
+  const toggleLayerLock = useDrawingStore((state) => state.toggleLayerLock)
+  const moveActiveLayer = useDrawingStore((state) => state.moveActiveLayer)
+
   const toolsMode = useWorkspaceStore((state) => state.panels.tools.mode)
+  const layersMode = useWorkspaceStore((state) => state.panels.layers.mode)
+  const colorMode = useWorkspaceStore((state) => state.panels.color.mode)
   const quickMenuMode = useWorkspaceStore((state) => state.panels['quick-menu'].mode)
   const togglePanelVisible = useWorkspaceStore((state) => state.togglePanelVisible)
   const resetWorkspaceLayout = useWorkspaceStore((state) => state.resetWorkspaceLayout)
   const setFocusMode = useWorkspaceStore((state) => state.setFocusMode)
+
+  const activeLayerIndex = layers.findIndex((l) => l.id === activeLayerId)
+  const canMoveUp = activeLayerIndex >= 0 && activeLayerIndex < layers.length - 1
+  const canMoveDown = activeLayerIndex > 0
 
   useEffect(() => {
     if (!openMenu) return
@@ -155,6 +169,20 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
         },
         {
           type: 'item',
+          label: 'Katmanlar Paneli',
+          shortcut: 'L',
+          checked: layersMode !== 'hidden',
+          onSelect: () => togglePanelVisible('layers'),
+        },
+        {
+          type: 'item',
+          label: 'Renk Paneli',
+          shortcut: 'C',
+          checked: colorMode !== 'hidden',
+          onSelect: () => togglePanelVisible('color'),
+        },
+        {
+          type: 'item',
           label: 'Hızlı Menü',
           shortcut: 'Q',
           checked: quickMenuMode !== 'hidden',
@@ -171,6 +199,48 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
           label: 'Odak Modu',
           shortcut: 'Tab',
           onSelect: () => setFocusMode(true),
+        },
+      ],
+    },
+    {
+      id: 'katman',
+      label: 'Katman',
+      items: [
+        {
+          type: 'item',
+          label: 'Yeni Katman',
+          shortcut: 'Ctrl+Shift+N',
+          onSelect: addLayer,
+        },
+        {
+          type: 'item',
+          label: 'Katmanı Sil',
+          disabled: layers.length <= 1,
+          onSelect: () => deleteLayer(activeLayerId),
+        },
+        { type: 'divider' },
+        {
+          type: 'item',
+          label: 'Görünürlüğü Değiştir',
+          onSelect: () => toggleLayerVisibility(activeLayerId),
+        },
+        {
+          type: 'item',
+          label: 'Kilidi Değiştir',
+          onSelect: () => toggleLayerLock(activeLayerId),
+        },
+        { type: 'divider' },
+        {
+          type: 'item',
+          label: 'Katmanı Yukarı Taşı',
+          disabled: !canMoveUp,
+          onSelect: () => moveActiveLayer(1),
+        },
+        {
+          type: 'item',
+          label: 'Katmanı Aşağı Taşı',
+          disabled: !canMoveDown,
+          onSelect: () => moveActiveLayer(-1),
         },
       ],
     },

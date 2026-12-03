@@ -3,7 +3,7 @@ import type { WorkspaceSnapshot } from '@/domain'
 import { useHomeKeyboardShortcuts } from '@/hooks/useHomeKeyboardShortcuts'
 import { loadWorkspaceState, saveWorkspaceState } from '@/platform/files'
 import { DrawingView, HomeScreen } from '@/components'
-import { useHomeStore, useWorkspaceStore } from '@/state'
+import { useDrawingStore, useHomeStore, useWorkspaceStore } from '@/state'
 import styles from '@/styles/global.module.css'
 
 export default function App() {
@@ -15,11 +15,32 @@ export default function App() {
     let hydrated = false
     let saveTimer: number | undefined
 
+    function schedulePersist() {
+      if (!hydrated) return
+      window.clearTimeout(saveTimer)
+      saveTimer = window.setTimeout(() => {
+        const ws = useWorkspaceStore.getState()
+        const ds = useDrawingStore.getState()
+        const snapshot: WorkspaceSnapshot = {
+          panels: ws.panels,
+          focusMode: ws.focusMode,
+          currentColor: ds.currentColor,
+          originalColor: ds.originalColor,
+        }
+        void saveWorkspaceState(JSON.stringify(snapshot)).catch(() => {
+          // Non-fatal: persistence retry happens on the next layout or colour change.
+        })
+      }, 300)
+    }
+
     void loadWorkspaceState()
       .then((raw) => {
         if (!raw) return
         const parsed = JSON.parse(raw) as Partial<WorkspaceSnapshot>
         useWorkspaceStore.getState().hydrateWorkspace(parsed)
+        useDrawingStore
+          .getState()
+          .hydrateColors(parsed.currentColor, parsed.originalColor)
       })
       .catch(() => {
         // Ignore unreadable persisted state and keep defaults.
@@ -28,26 +49,27 @@ export default function App() {
         hydrated = true
       })
 
-    const unsubscribe = useWorkspaceStore.subscribe((state, prevState) => {
-      if (!hydrated) return
+    const unsubWorkspace = useWorkspaceStore.subscribe((state, prevState) => {
       if (state.panels === prevState.panels && state.focusMode === prevState.focusMode) {
         return
       }
-      window.clearTimeout(saveTimer)
-      saveTimer = window.setTimeout(() => {
-        const snapshot: WorkspaceSnapshot = {
-          panels: state.panels,
-          focusMode: state.focusMode,
-        }
-        void saveWorkspaceState(JSON.stringify(snapshot)).catch(() => {
-          // Non-fatal: persistence retry happens on the next layout change.
-        })
-      }, 300)
+      schedulePersist()
+    })
+
+    const unsubDrawing = useDrawingStore.subscribe((state, prevState) => {
+      if (
+        state.currentColor === prevState.currentColor &&
+        state.originalColor === prevState.originalColor
+      ) {
+        return
+      }
+      schedulePersist()
     })
 
     return () => {
       window.clearTimeout(saveTimer)
-      unsubscribe()
+      unsubWorkspace()
+      unsubDrawing()
     }
   }, [])
 

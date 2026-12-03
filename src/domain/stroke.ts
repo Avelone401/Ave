@@ -15,6 +15,7 @@ export interface BrushConfig {
 
 export interface Stroke {
   id: string
+  layerId: string
   tool: Tool
   brush: BrushConfig
   points: StrokePoint[]

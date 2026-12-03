@@ -43,6 +43,11 @@ export function useDrawingShortcuts(actions: DrawingShortcutActions = {}) {
           redo()
           return
         }
+        if (lower === 'n' && event.shiftKey) {
+          event.preventDefault()
+          useDrawingStore.getState().addLayer()
+          return
+        }
         if (lower === 'n') {
           event.preventDefault()
           actionsRef.current.onNewDocument?.()
@@ -108,6 +113,16 @@ export function useDrawingShortcuts(actions: DrawingShortcutActions = {}) {
 
       if (lower === 'e') {
         setTool('eraser')
+        return
+      }
+
+      if (lower === 'c') {
+        useWorkspaceStore.getState().togglePanelVisible('color')
+        return
+      }
+
+      if (lower === 'l') {
+        useWorkspaceStore.getState().togglePanelVisible('layers')
         return
       }
 

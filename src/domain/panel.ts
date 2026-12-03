@@ -1,4 +1,4 @@
-export type PanelId = 'tools' | 'quick-menu'
+export type PanelId = 'tools' | 'quick-menu' | 'layers' | 'color'
 
 export type PanelMode = 'normal' | 'small' | 'hidden'
 
@@ -21,6 +21,20 @@ export const DEFAULT_PANELS: Record<PanelId, PanelConfig> = {
   'quick-menu': {
     id: 'quick-menu',
     title: 'Hızlı Menü',
+    mode: 'normal',
+    x: -1,
+    y: -1,
+  },
+  layers: {
+    id: 'layers',
+    title: 'Katmanlar',
+    mode: 'normal',
+    x: -1,
+    y: -1,
+  },
+  color: {
+    id: 'color',
+    title: 'Renk',
     mode: 'normal',
     x: -1,
     y: -1,

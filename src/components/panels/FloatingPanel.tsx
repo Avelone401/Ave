@@ -10,7 +10,7 @@ type FloatingPanelProps = {
   title: string
   containerRef: RefObject<HTMLDivElement | null>
   orientation?: 'vertical' | 'horizontal'
-  defaultAnchor?: 'top-left' | 'bottom-center'
+  defaultAnchor?: 'top-left' | 'bottom-center' | 'top-right' | 'bottom-right'
   smallContent?: ReactNode
   children: ReactNode
 }
@@ -68,8 +68,16 @@ export function FloatingPanel({
   }
 
   const isSmall = panel.mode === 'small'
-  const isAutoBottomCenter =
-    defaultAnchor === 'bottom-center' && (panel.x < 0 || panel.y < 0)
+  const isAutoPositioned = panel.x < 0 || panel.y < 0
+  const anchorClass = isAutoPositioned
+    ? defaultAnchor === 'bottom-center'
+      ? styles.bottomCenter
+      : defaultAnchor === 'top-right'
+        ? styles.topRight
+        : defaultAnchor === 'bottom-right'
+          ? styles.bottomRight
+          : ''
+    : ''
 
   function handleHeaderPointerDown(event: React.PointerEvent<HTMLElement>) {
     if (event.button !== 0) return
@@ -113,7 +121,7 @@ export function FloatingPanel({
     dragRef.current = null
   }
 
-  const positionStyle = isAutoBottomCenter
+  const positionStyle = anchorClass
     ? undefined
     : {
         left: `${Math.max(0, panel.x)}px`,
@@ -125,7 +133,7 @@ export function FloatingPanel({
     orientation === 'horizontal' ? styles.horizontal : styles.vertical,
     isSmall ? styles.small : styles.normal,
     isSmall && isDimmed ? styles.dimmed : '',
-    isAutoBottomCenter ? styles.bottomCenter : '',
+    anchorClass,
   ]
     .filter(Boolean)
     .join(' ')

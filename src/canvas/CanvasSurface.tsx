@@ -19,6 +19,22 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value))
 }
 
+function createOffscreenCanvas(dpr: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = CANVAS_SIZE * dpr
+  canvas.height = CANVAS_SIZE * dpr
+  canvas.getContext('2d')?.scale(dpr, dpr)
+  return canvas
+}
+
+function disposeCanvasMap(map: Map<string, HTMLCanvasElement>) {
+  for (const canvas of map.values()) {
+    canvas.width = 0
+    canvas.height = 0
+  }
+  map.clear()
+}
+
 type TouchPoint = { x: number; y: number }
 type TouchGesture = { midpoint: TouchPoint; distance: number }
 
@@ -38,10 +54,10 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
   function CanvasSurface({ className }, ref) {
     const viewportRef = useRef<HTMLDivElement>(null)
     const committedCanvasRef = useRef<HTMLCanvasElement>(null)
-    const activeCanvasRef = useRef<HTMLCanvasElement>(null)
-    // Not part of the DOM tree — accumulates strokes the store has permanently
-    // capped out of undo history.
-    const baseCanvasRef = useRef<HTMLCanvasElement | null>(null)
+    const previewLayerCanvasRef = useRef<HTMLCanvasElement | null>(null)
+    const baseCanvasesRef = useRef<Map<string, HTMLCanvasElement>>(new Map())
+    const layerCanvasesRef = useRef<Map<string, HTMLCanvasElement>>(new Map())
+    const dprRef = useRef(1)
 
     const currentStrokeRef = useRef<Stroke | null>(null)
     const activePointerIdRef = useRef<number | null>(null)
@@ -54,9 +70,46 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
 
     const strokes = useDrawingStore((state) => state.strokes)
     const pendingBake = useDrawingStore((state) => state.pendingBake)
+    const layers = useDrawingStore((state) => state.layers)
     const view = useDrawingStore((state) => state.view)
     const resetToken = useDrawingStore((state) => state.resetToken)
     const isFirstResetRef = useRef(true)
+
+    function ensureCanvas(map: Map<string, HTMLCanvasElement>, layerId: string) {
+      let canvas = map.get(layerId)
+      if (!canvas) {
+        canvas = createOffscreenCanvas(dprRef.current)
+        map.set(layerId, canvas)
+      }
+      return canvas
+    }
+
+    function compositeAllLayers(activePreview?: {
+      layerId: string
+      canvas: HTMLCanvasElement
+    }) {
+      const committedCtx = committedCanvasRef.current?.getContext('2d')
+      if (!committedCtx) return
+
+      committedCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
+      const currentLayers = useDrawingStore.getState().layers
+
+      for (const layer of currentLayers) {
+        if (!layer.visible || layer.opacity <= 0) continue
+        const source =
+          activePreview && activePreview.layerId === layer.id
+            ? activePreview.canvas
+            : layerCanvasesRef.current.get(layer.id)
+        if (!source) continue
+
+        committedCtx.save()
+        committedCtx.globalAlpha = layer.opacity
+        committedCtx.globalCompositeOperation =
+          layer.blendMode === 'multiply' ? 'multiply' : 'source-over'
+        committedCtx.drawImage(source, 0, 0, CANVAS_SIZE, CANVAS_SIZE)
+        committedCtx.restore()
+      }
+    }
 
     function fitToViewport() {
       const el = viewportRef.current
@@ -114,18 +167,27 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     // stay sharp on high-DPI displays.
     useLayoutEffect(() => {
       const dpr = window.devicePixelRatio || 1
+      dprRef.current = dpr
 
-      const base = document.createElement('canvas')
-      base.width = CANVAS_SIZE * dpr
-      base.height = CANVAS_SIZE * dpr
-      base.getContext('2d')?.scale(dpr, dpr)
-      baseCanvasRef.current = base
+      previewLayerCanvasRef.current = createOffscreenCanvas(dpr)
 
-      for (const canvas of [committedCanvasRef.current, activeCanvasRef.current]) {
-        if (!canvas) continue
-        canvas.width = CANVAS_SIZE * dpr
-        canvas.height = CANVAS_SIZE * dpr
-        canvas.getContext('2d')?.scale(dpr, dpr)
+      const committed = committedCanvasRef.current
+      if (committed) {
+        committed.width = CANVAS_SIZE * dpr
+        committed.height = CANVAS_SIZE * dpr
+        committed.getContext('2d')?.scale(dpr, dpr)
+      }
+
+      const baseMap = baseCanvasesRef.current
+      const layerMap = layerCanvasesRef.current
+      return () => {
+        disposeCanvasMap(baseMap)
+        disposeCanvasMap(layerMap)
+        if (previewLayerCanvasRef.current) {
+          previewLayerCanvasRef.current.width = 0
+          previewLayerCanvasRef.current.height = 0
+          previewLayerCanvasRef.current = null
+        }
       }
     }, [])
 
@@ -135,40 +197,83 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       fitToViewport()
     }, [])
 
-    // A new document (drawingStore.reset()) bumps resetToken. Runs as a layout
-    // effect — before the passive stroke-redraw effect below — so the base
-    // canvas is already cleared by the time that effect paints, with no flash
-    // of the previous document's baked-in strokes.
+    // A new document (drawingStore.reset()) bumps resetToken. Clears all layer
+    // backing stores before passive stroke redraws run.
     useLayoutEffect(() => {
       if (isFirstResetRef.current) {
         isFirstResetRef.current = false
         return
       }
-      baseCanvasRef.current?.getContext('2d')?.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
-      activeCanvasRef.current?.getContext('2d')?.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
+      disposeCanvasMap(baseCanvasesRef.current)
+      disposeCanvasMap(layerCanvasesRef.current)
+      previewLayerCanvasRef.current
+        ?.getContext('2d')
+        ?.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
+      committedCanvasRef.current
+        ?.getContext('2d')
+        ?.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
       hasFitRef.current = false
       fitToViewport()
     }, [resetToken])
 
-    // Committed canvas: redrawn only when the stroke list (or the bake queue)
-    // changes, never on a render loop.
+    // Rebuild per-layer buffers and composite whenever strokes, bakes, or
+    // layer properties (order, visibility, opacity, blend mode) change.
     useEffect(() => {
-      const committedCtx = committedCanvasRef.current?.getContext('2d')
-      const base = baseCanvasRef.current
-      if (!committedCtx || !base) return
+      const activeIds = new Set(layers.map((l) => l.id))
 
       if (pendingBake.length > 0) {
-        const baseCtx = base.getContext('2d')
-        if (baseCtx) {
-          for (const baked of pendingBake) renderStroke(baseCtx, baked)
+        for (const baked of pendingBake) {
+          if (!activeIds.has(baked.layerId)) continue
+          const base = ensureCanvas(baseCanvasesRef.current, baked.layerId)
+          const baseCtx = base.getContext('2d')
+          if (baseCtx) renderStroke(baseCtx, baked)
         }
         useDrawingStore.getState().clearPendingBake()
       }
 
-      committedCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
-      committedCtx.drawImage(base, 0, 0, CANVAS_SIZE, CANVAS_SIZE)
-      for (const stroke of strokes) renderStroke(committedCtx, stroke)
-    }, [strokes, pendingBake])
+      for (const map of [baseCanvasesRef.current, layerCanvasesRef.current]) {
+        for (const [id, canvas] of map.entries()) {
+          if (!activeIds.has(id)) {
+            canvas.width = 0
+            canvas.height = 0
+            map.delete(id)
+          }
+        }
+      }
+
+      const strokesByLayer = new Map<string, Stroke[]>()
+      for (const stroke of strokes) {
+        let list = strokesByLayer.get(stroke.layerId)
+        if (!list) {
+          list = []
+          strokesByLayer.set(stroke.layerId, list)
+        }
+        list.push(stroke)
+      }
+
+      for (const layer of layers) {
+        const layerStrokes = strokesByLayer.get(layer.id) ?? []
+        const base = baseCanvasesRef.current.get(layer.id)
+        if (!base && layerStrokes.length === 0) {
+          const existing = layerCanvasesRef.current.get(layer.id)
+          if (existing) {
+            existing.width = 0
+            existing.height = 0
+            layerCanvasesRef.current.delete(layer.id)
+          }
+          continue
+        }
+
+        const layerCanvas = ensureCanvas(layerCanvasesRef.current, layer.id)
+        const ctx = layerCanvas.getContext('2d')
+        if (!ctx) continue
+        ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
+        if (base) ctx.drawImage(base, 0, 0, CANVAS_SIZE, CANVAS_SIZE)
+        for (const stroke of layerStrokes) renderStroke(ctx, stroke)
+      }
+
+      compositeAllLayers()
+    }, [strokes, pendingBake, layers])
 
     // Non-passive wheel listener so we can preventDefault the page zoom/scroll.
     useEffect(() => {
@@ -251,17 +356,18 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     }
 
     function redrawActiveStroke() {
-      const activeCtx = activeCanvasRef.current?.getContext('2d')
+      const preview = previewLayerCanvasRef.current
+      const previewCtx = preview?.getContext('2d')
       const stroke = currentStrokeRef.current
-      if (!activeCtx || !stroke) return
+      if (!preview || !previewCtx || !stroke) return
 
-      activeCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
-      if (stroke.tool === 'eraser' && committedCanvasRef.current) {
-        // Preview the erase against a copy of the committed content — erasing
-        // on an empty active layer would show nothing happening.
-        activeCtx.drawImage(committedCanvasRef.current, 0, 0, CANVAS_SIZE, CANVAS_SIZE)
+      previewCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
+      const layerCanvas = layerCanvasesRef.current.get(stroke.layerId)
+      if (layerCanvas) {
+        previewCtx.drawImage(layerCanvas, 0, 0, CANVAS_SIZE, CANVAS_SIZE)
       }
-      renderStroke(activeCtx, stroke)
+      renderStroke(previewCtx, stroke)
+      compositeAllLayers({ layerId: stroke.layerId, canvas: preview })
     }
 
     function applyTouchGesture(midpoint: TouchPoint, distance: number) {
@@ -321,17 +427,15 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
 
       if (event.button !== 0) return
       if (activePointerIdRef.current !== null || panPointerIdRef.current !== null) return
+
+      const { tool, brushConfig, eraserConfig, layers: currentLayers, activeLayerId } =
+        useDrawingStore.getState()
+      const activeLayer = currentLayers.find((layer) => layer.id === activeLayerId)
+      if (!activeLayer || !activeLayer.visible || activeLayer.locked) return
+
       event.currentTarget.setPointerCapture(event.pointerId)
       activePointerIdRef.current = event.pointerId
 
-      const { tool, brushConfig, eraserConfig } = useDrawingStore.getState()
-      if (tool === 'eraser') {
-        // The active canvas already shows a full copy of the committed layer
-        // with the erase punched into it (see redrawActiveStroke). If the
-        // committed layer stays visible underneath, its untouched pixels show
-        // straight through that transparent hole — hide it for the drag.
-        committedCanvasRef.current?.classList.add(styles.hidden)
-      }
       const brush = { ...(tool === 'brush' ? brushConfig : eraserConfig) }
       const point: StrokePoint = {
         ...screenToCanvasPoint(event.clientX, event.clientY),
@@ -339,6 +443,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       }
       currentStrokeRef.current = {
         id: `stroke-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        layerId: activeLayer.id,
         tool,
         brush,
         points: [point],
@@ -402,14 +507,17 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
 
       if (activePointerIdRef.current !== event.pointerId) return
       activePointerIdRef.current = null
-      committedCanvasRef.current?.classList.remove(styles.hidden)
 
       const stroke = currentStrokeRef.current
       currentStrokeRef.current = null
-      activeCanvasRef.current?.getContext('2d')?.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
+      previewLayerCanvasRef.current
+        ?.getContext('2d')
+        ?.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE)
 
       if (stroke && stroke.points.length > 0) {
         useDrawingStore.getState().commitStroke(stroke)
+      } else {
+        compositeAllLayers()
       }
     }
 
@@ -457,7 +565,6 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
         >
           <canvas ref={committedCanvasRef} className={styles.canvas} />
-          <canvas ref={activeCanvasRef} className={styles.canvas} />
         </div>
       </div>
     )

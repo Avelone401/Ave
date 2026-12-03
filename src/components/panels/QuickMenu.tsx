@@ -1,4 +1,5 @@
 import type { RefObject } from 'react'
+import { hsvToHex } from '@/domain'
 import { useDrawingStore, useWorkspaceStore } from '@/state'
 import { FloatingPanel } from './FloatingPanel'
 import styles from './QuickMenu.module.css'
@@ -74,6 +75,26 @@ function EraserIcon() {
   )
 }
 
+function LayersIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M8 2.5L13.5 5.5L8 8.5L2.5 5.5L8 2.5Z"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M2.5 8.2L8 11.2L13.5 8.2M2.5 10.8L8 13.8L13.5 10.8"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
 function FocusIcon() {
   return (
     <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -95,6 +116,11 @@ export function QuickMenu({ containerRef }: QuickMenuProps) {
   const redo = useDrawingStore((state) => state.redo)
   const canUndo = useDrawingStore((state) => state.strokes.length > 0)
   const canRedo = useDrawingStore((state) => state.redoStack.length > 0)
+  const currentColor = useDrawingStore((state) => state.currentColor)
+  const currentHex = hsvToHex(currentColor)
+  const colorMode = useWorkspaceStore((state) => state.panels.color.mode)
+  const layersMode = useWorkspaceStore((state) => state.panels.layers.mode)
+  const togglePanelVisible = useWorkspaceStore((state) => state.togglePanelVisible)
   const setFocusMode = useWorkspaceStore((state) => state.setFocusMode)
 
   function renderStrip(showLabels: boolean) {
@@ -152,6 +178,36 @@ export function QuickMenu({ containerRef }: QuickMenuProps) {
           {showLabels && <span>Silgi</span>}
         </button>
 
+        <button
+          type="button"
+          className={`${showLabels ? styles.actionButton : styles.compactButton} ${
+            colorMode !== 'hidden' ? styles.panelActive : ''
+          }`}
+          onClick={() => togglePanelVisible('color')}
+          aria-label="Renk"
+          title="Renk Paneli (C)"
+        >
+          <span
+            className={styles.colorDot}
+            style={{ backgroundColor: currentHex }}
+            aria-hidden="true"
+          />
+          {showLabels && <span>Renk</span>}
+        </button>
+
+        <button
+          type="button"
+          className={`${showLabels ? styles.actionButton : styles.compactButton} ${
+            layersMode !== 'hidden' ? styles.panelActive : ''
+          }`}
+          onClick={() => togglePanelVisible('layers')}
+          aria-label="Katmanlar"
+          title="Katmanlar Paneli (L)"
+        >
+          <LayersIcon />
+          {showLabels && <span>Katman</span>}
+        </button>
+
         <span className={styles.separator} aria-hidden="true" />
 
         <button
@@ -162,7 +218,7 @@ export function QuickMenu({ containerRef }: QuickMenuProps) {
           title="Odak Modu (Tab)"
         >
           <FocusIcon />
-          {showLabels && <span>Odak Modu</span>}
+          {showLabels && <span>Odak</span>}
         </button>
       </div>
     )

@@ -7,18 +7,9 @@ export function useHomeKeyboardShortcuts() {
   const openNewDocument = useHomeStore((state) => state.openNewDocument)
   const openSelectedFile = useHomeStore((state) => state.openSelectedFile)
   const selectAdjacentFile = useHomeStore((state) => state.selectAdjacentFile)
-  const goHome = useHomeStore((state) => state.goHome)
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        if (view !== 'home') {
-          event.preventDefault()
-          goHome()
-        }
-        return
-      }
-
       if (view !== 'home') return
 
       if (event.ctrlKey && event.key.toLowerCase() === 'n') {
@@ -55,6 +46,5 @@ export function useHomeKeyboardShortcuts() {
     openNewDocument,
     openSelectedFile,
     selectAdjacentFile,
-    goHome,
   ])
 }

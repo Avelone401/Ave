@@ -12,3 +12,18 @@ export {
   stepBrushSize,
 } from './stroke'
 export type { ViewTransform } from './view'
+export type { HsvColor, Point2D, TriangleVertices } from './color'
+export {
+  DEFAULT_HSV_COLOR,
+  FIXED_PALETTE_HEX,
+  clampHsv,
+  hsvToRgb,
+  hsvToHex,
+  hexToHsv,
+  hueDegreesToAngleRad,
+  getTriangleVertices,
+  pointToSvInTriangle,
+  svToPointInTriangle,
+} from './color'
+export type { BlendMode, Layer } from './layer'
+export { createDefaultLayer } from './layer'

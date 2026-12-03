@@ -19,8 +19,8 @@
 }
 
 .actionButton {
-  min-height: 28px;
-  padding: 0 var(--ave-space-2);
+  min-height: 26px;
+  padding: 0 var(--ave-space-1);
   font-size: var(--ave-font-size-sm);
   white-space: nowrap;
 }
@@ -48,6 +48,19 @@
   background: var(--ave-accent);
   border-color: var(--ave-accent);
   color: var(--ave-accent-text);
+}
+
+.panelActive {
+  background: var(--ave-surface);
+  border-color: var(--ave-border-subtle);
+}
+
+.colorDot {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--ave-border-strong);
+  border-radius: var(--ave-radius-sm);
+  flex-shrink: 0;
 }
 
 .separator {

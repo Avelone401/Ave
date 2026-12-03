@@ -3,6 +3,8 @@ import { useDrawingShortcuts } from '@/hooks/useDrawingShortcuts'
 import { CanvasSurface, type CanvasSurfaceHandle } from '@/canvas'
 import { useHomeStore, useWorkspaceStore } from '@/state'
 import { FocusModeRestoreButton } from '../panels/FocusModeRestoreButton'
+import { ColorPickerPanel } from '../panels/ColorPickerPanel'
+import { LayersPanel } from '../panels/LayersPanel'
 import { QuickMenu } from '../panels/QuickMenu'
 import { ToolPanel } from '../panels/ToolPanel'
 import { type DrawingMenuActions } from '../window/MenuBar'
@@ -42,6 +44,8 @@ export function DrawingView() {
         ) : (
           <>
             <ToolPanel containerRef={workspaceRef} />
+            <LayersPanel containerRef={workspaceRef} />
+            <ColorPickerPanel containerRef={workspaceRef} />
             <QuickMenu containerRef={workspaceRef} />
           </>
         )}

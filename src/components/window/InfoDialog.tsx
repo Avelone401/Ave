@@ -19,7 +19,8 @@ const SHORTCUTS: Array<[string, string]> = [
   ['Ctrl + 0', 'Gerçek boyut (%100)'],
   ['Ctrl + 1', 'Tuvali pencereye sığdır'],
   ['Tab', 'Odak Modu (tüm arayüzü gizle / geri getir)'],
-  ['Q', 'Hızlı Menüyü göster / gizle'],
+  ['C / L / Q', 'Renk / Katmanlar / Hızlı Menü'],
+  ['Ctrl + Shift + N', 'Yeni katman'],
   ['Ctrl + N', 'Yeni çizim'],
   ['Ctrl + E', 'PNG dışa aktar'],
 ]
@@ -58,7 +59,7 @@ export function InfoDialog({ kind, onClose }: InfoDialogProps) {
         <div className={styles.body}>
           {kind === 'about' ? (
             <div className={styles.aboutContent}>
-              <p className={styles.aboutName}>Ave v0.4</p>
+              <p className={styles.aboutName}>Ave v0.5</p>
               <p className={styles.aboutText}>
                 Hızlı günlük eskizler için tasarlanmış hafif, dikkat dağıtmayan masaüstü çizim
                 uygulaması.
