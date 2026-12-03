@@ -20,7 +20,23 @@ export interface Stroke {
   points: StrokePoint[]
 }
 
-// Fixed for v0.1 — no brush settings UI, no presets (Rule 002).
+export const MIN_BRUSH_SIZE = 1
+export const MAX_BRUSH_SIZE = 200
+
+export function clampBrushSize(size: number): number {
+  return Math.min(MAX_BRUSH_SIZE, Math.max(MIN_BRUSH_SIZE, Math.round(size)))
+}
+
+export function stepBrushSize(currentSize: number, direction: -1 | 1): number {
+  if (direction < 0) {
+    const step = currentSize <= 20 ? 1 : 5
+    return clampBrushSize(currentSize - step)
+  }
+  const step = currentSize < 20 ? 1 : 5
+  return clampBrushSize(currentSize + step)
+}
+
+// Default configs used to initialise brush and eraser state.
 export const DEFAULT_BRUSH_CONFIG: BrushConfig = {
   size: 28,
   opacity: 1,

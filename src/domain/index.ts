@@ -2,5 +2,12 @@ export type { PanelConfig, PanelId } from './panel'
 export type { WorkspaceState } from './workspace'
 export type { RecentFile, RecentFileId } from './recentFile'
 export type { StrokePoint, BrushConfig, Stroke, Tool } from './stroke'
-export { DEFAULT_BRUSH_CONFIG, DEFAULT_ERASER_CONFIG } from './stroke'
+export {
+  DEFAULT_BRUSH_CONFIG,
+  DEFAULT_ERASER_CONFIG,
+  MIN_BRUSH_SIZE,
+  MAX_BRUSH_SIZE,
+  clampBrushSize,
+  stepBrushSize,
+} from './stroke'
 export type { ViewTransform } from './view'

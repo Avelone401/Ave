@@ -1,3 +1,4 @@
+import { MAX_BRUSH_SIZE, MIN_BRUSH_SIZE } from '@/domain'
 import { useDrawingStore, useHomeStore } from '@/state'
 import styles from './DrawingToolbar.module.css'
 
@@ -13,6 +14,10 @@ export function DrawingToolbar({ onExport }: DrawingToolbarProps) {
   const goHome = useHomeStore((state) => state.goHome)
   const tool = useDrawingStore((state) => state.tool)
   const setTool = useDrawingStore((state) => state.setTool)
+  const activeSize = useDrawingStore((state) =>
+    state.tool === 'brush' ? state.brushConfig.size : state.eraserConfig.size,
+  )
+  const setToolSize = useDrawingStore((state) => state.setToolSize)
   const undo = useDrawingStore((state) => state.undo)
   const redo = useDrawingStore((state) => state.redo)
   const canUndo = useDrawingStore((state) => state.strokes.length > 0)
@@ -40,6 +45,20 @@ export function DrawingToolbar({ onExport }: DrawingToolbarProps) {
       >
         Silgi
       </button>
+
+      <div className={styles.sizeControl}>
+        <input
+          type="range"
+          className={styles.sizeSlider}
+          min={MIN_BRUSH_SIZE}
+          max={MAX_BRUSH_SIZE}
+          step={1}
+          value={activeSize}
+          aria-label={tool === 'brush' ? 'Fırça boyutu' : 'Silgi boyutu'}
+          onChange={(event) => setToolSize(Number(event.target.value))}
+        />
+        <span className={styles.sizeValue}>{activeSize}</span>
+      </div>
 
       <span className={styles.separator} aria-hidden="true" />
 

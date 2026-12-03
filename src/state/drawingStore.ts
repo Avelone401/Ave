@@ -1,5 +1,10 @@
 import { create } from 'zustand'
-import type { Stroke, Tool, ViewTransform } from '@/domain'
+import {
+  DEFAULT_BRUSH_CONFIG,
+  DEFAULT_ERASER_CONFIG,
+  clampBrushSize,
+} from '@/domain'
+import type { BrushConfig, Stroke, Tool, ViewTransform } from '@/domain'
 
 const MAX_STROKES = 100
 const MIN_SCALE = 0.1
@@ -16,6 +21,8 @@ type DrawingState = {
   // canvas layer to bake them into its base bitmap. Plain data — no DOM here.
   pendingBake: Stroke[]
   tool: Tool
+  brushConfig: BrushConfig
+  eraserConfig: BrushConfig
   view: ViewTransform
   // Bumped by reset() so the canvas layer can notice a fresh document even if
   // it doesn't unmount, and clear state (base bitmap, fit) that isn't derived
@@ -25,6 +32,7 @@ type DrawingState = {
 
 type DrawingActions = {
   setTool: (tool: Tool) => void
+  setToolSize: (size: number) => void
   commitStroke: (stroke: Stroke) => void
   undo: () => void
   redo: () => void
@@ -40,10 +48,22 @@ export const useDrawingStore = create<DrawingStore>()((set) => ({
   redoStack: [],
   pendingBake: [],
   tool: 'brush',
+  brushConfig: { ...DEFAULT_BRUSH_CONFIG },
+  eraserConfig: { ...DEFAULT_ERASER_CONFIG },
   view: { x: 0, y: 0, scale: 1 },
   resetToken: 0,
 
   setTool: (tool) => set({ tool }),
+
+  setToolSize: (size) =>
+    set((state) => {
+      if (!Number.isFinite(size)) return state
+      const clamped = clampBrushSize(size)
+      if (state.tool === 'brush') {
+        return { brushConfig: { ...state.brushConfig, size: clamped } }
+      }
+      return { eraserConfig: { ...state.eraserConfig, size: clamped } }
+    }),
 
   commitStroke: (stroke) =>
     set((state) => {

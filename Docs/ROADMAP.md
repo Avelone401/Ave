@@ -45,12 +45,11 @@ Gradyan yok. Doku yok. Renkli ikon yok.
 
 | | |
 |---|---|
-| Biten | v0.1 — çizim döngüsü |
-| Sıradaki | **v0.2 — düzeltmeler ve tasarım dili** |
+| Biten | v0.1 — çizim döngüsü · **v0.2 — düzeltmeler, tasarım dili, fırça/silgi boyutu** |
+| Sıradaki | **v0.3 — Tauri kabuğu (gerçek Windows uygulaması)** |
 
-> ⚠️ **AVE-002.1 hâlâ bekliyor.** Silginin canlı çalışması, "Yeni Çizim"in
-> gerçekten tuval açması, çizgi keskinliği ve tema. v0.2'nin ilk işi bu.
-> Dosya: `Docs/Task/AVE-002.1_Fixes.md`
+> Sıradaki görev: `Docs/Task/AVE-003_Tauri_Shell.md`.
+> Başlamak için makinede Rust (`rustup`) ve Visual Studio C++ Build Tools kurulu olmalıdır.
 
 ---
 

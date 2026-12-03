@@ -6,7 +6,6 @@ import {
   useRef,
 } from 'react'
 import { useDrawingStore } from '@/state'
-import { DEFAULT_BRUSH_CONFIG, DEFAULT_ERASER_CONFIG } from '@/domain'
 import type { Stroke, StrokePoint, ViewTransform } from '@/domain'
 import { renderStroke } from './renderStroke'
 import styles from './CanvasSurface.module.css'
@@ -231,7 +230,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       event.currentTarget.setPointerCapture(event.pointerId)
       activePointerIdRef.current = event.pointerId
 
-      const tool = useDrawingStore.getState().tool
+      const { tool, brushConfig, eraserConfig } = useDrawingStore.getState()
       if (tool === 'eraser') {
         // The active canvas already shows a full copy of the committed layer
         // with the erase punched into it (see redrawActiveStroke). If the
@@ -239,7 +238,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         // straight through that transparent hole — hide it for the drag.
         committedCanvasRef.current?.classList.add(styles.hidden)
       }
-      const brush = tool === 'brush' ? DEFAULT_BRUSH_CONFIG : DEFAULT_ERASER_CONFIG
+      const brush = { ...(tool === 'brush' ? brushConfig : eraserConfig) }
       const point: StrokePoint = {
         ...screenToCanvasPoint(event.clientX, event.clientY),
         pressure: event.pressure || 0.5,
