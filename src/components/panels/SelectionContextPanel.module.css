@@ -77,18 +77,6 @@
   font-weight: 500;
 }
 
-.applyButton {
-  border-color: var(--ave-accent);
-  background: var(--ave-accent);
-  color: var(--ave-accent-text);
-}
-
-.applyButton:hover:not(:disabled) {
-  border-color: var(--ave-accent);
-  background: var(--ave-accent);
-  color: var(--ave-accent-text);
-}
-
 .divider {
   height: 1px;
   margin: var(--ave-space-1) 0;

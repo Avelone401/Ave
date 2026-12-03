@@ -158,9 +158,15 @@
   cursor: pointer;
 }
 
+.toggleButton:hover {
+  background: var(--ave-surface);
+  border-color: var(--ave-border-strong);
+}
+
 .selected,
 .selected:hover {
-  background: var(--ave-accent);
-  border-color: var(--ave-accent);
-  color: var(--ave-accent-text);
+  background: var(--ave-surface-sunken);
+  border-color: var(--ave-border-strong);
+  color: var(--ave-text);
+  font-weight: 500;
 }
