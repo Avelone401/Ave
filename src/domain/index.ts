@@ -4,7 +4,9 @@ export type { WorkspaceSnapshot, WorkspaceState } from './workspace'
 export type { RecentFile, RecentFileId } from './recentFile'
 export type {
   StrokePoint,
+  BrushKind,
   BrushConfig,
+  BrushPreset,
   Stroke,
   StrokeOp,
   ClearPolygonOp,
@@ -31,6 +33,7 @@ export {
   pointInSelectionBounds,
 } from './selection'
 export {
+  DEFAULT_BRUSH_PRESETS,
   DEFAULT_BRUSH_CONFIG,
   DEFAULT_ERASER_CONFIG,
   MIN_BRUSH_SIZE,

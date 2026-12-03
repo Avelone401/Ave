@@ -14,6 +14,7 @@ export type SelectionContextActions = {
   onCopyToNewLayer: () => void
   onFlip: () => void
   onApply: () => void
+  onCancel: () => void
 }
 
 type SelectionContextPanelProps = {
@@ -266,9 +267,13 @@ export function SelectionContextPanel({
           </div>
         ))}
 
-        {isTransformed && (
-          <>
-            <div className={styles.divider} aria-hidden="true" />
+        <div className={styles.divider} aria-hidden="true" />
+        <div
+          className={
+            isTransformed ? styles.footerActions : styles.footerActionsSingle
+          }
+        >
+          {isTransformed && (
             <button
               type="button"
               className={`${styles.actionButton} ${styles.applyButton}`}
@@ -277,8 +282,16 @@ export function SelectionContextPanel({
             >
               <span>Uygula</span>
             </button>
-          </>
-        )}
+          )}
+          <button
+            type="button"
+            className={`${styles.actionButton} ${styles.cancelButton}`}
+            onClick={actions.onCancel}
+            title="Seçimi İptal Et (Esc)"
+          >
+            <span>İptal</span>
+          </button>
+        </div>
       </div>
     </FloatingPanel>
   )

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import {
   DEFAULT_BRUSH_CONFIG,
+  DEFAULT_BRUSH_PRESETS,
   DEFAULT_ERASER_CONFIG,
   DEFAULT_HSV_COLOR,
   DEFAULT_SELECTION_TRANSFORM,
@@ -12,6 +13,7 @@ import {
   isIdentityTransform,
   type BlendMode,
   type BrushConfig,
+  type BrushKind,
   type CanvasOp,
   type CutoutPayload,
   type HsvColor,
@@ -49,6 +51,35 @@ function opBelongsOnlyToLayer(op: CanvasOp, layerId: string): boolean {
   return op.layerId === layerId
 }
 
+function cloneDefaultPresets(): Record<BrushKind, BrushConfig> {
+  const map = {} as Record<BrushKind, BrushConfig>
+  for (const preset of DEFAULT_BRUSH_PRESETS) {
+    map[preset.id] = { ...preset.config }
+  }
+  return map
+}
+
+function updateActiveBrushOrEraser(
+  state: DrawingState,
+  patch: Partial<BrushConfig>,
+): Partial<DrawingState> | DrawingState {
+  if (state.tool === 'select') return state
+  if (state.tool === 'brush') {
+    const nextBrush = { ...state.brushConfig, ...patch }
+    return {
+      brushConfig: nextBrush,
+      brushPresets: {
+        ...state.brushPresets,
+        [state.activeBrushId]: {
+          ...state.brushPresets[state.activeBrushId],
+          ...patch,
+        },
+      },
+    }
+  }
+  return { eraserConfig: { ...state.eraserConfig, ...patch } }
+}
+
 type DrawingState = {
   ops: CanvasOp[]
   redoStack: CanvasOp[]
@@ -56,6 +87,8 @@ type DrawingState = {
   // baked into per-layer base bitmaps. Plain data — no DOM here.
   pendingBake: CanvasOp[]
   tool: Tool
+  activeBrushId: BrushKind
+  brushPresets: Record<BrushKind, BrushConfig>
   brushConfig: BrushConfig
   eraserConfig: BrushConfig
   currentColor: HsvColor
@@ -73,7 +106,12 @@ type DrawingState = {
 
 type DrawingActions = {
   setTool: (tool: Tool) => void
+  selectBrushPreset: (id: BrushKind) => void
   setToolSize: (size: number) => void
+  setToolOpacity: (opacity: number) => void
+  setToolSoftness: (softness: number) => void
+  setToolPressureEnabled: (enabled: boolean) => void
+  hydrateBrushPreset: (id?: BrushKind) => void
   pickColor: (hsv: HsvColor) => void
   pickColorHex: (hex: string) => void
   setCurrentColorChannel: (channel: 'h' | 's' | 'v', value: number) => void
@@ -113,6 +151,8 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
   redoStack: [],
   pendingBake: [],
   tool: 'brush',
+  activeBrushId: 'pen',
+  brushPresets: cloneDefaultPresets(),
   brushConfig: { ...DEFAULT_BRUSH_CONFIG },
   eraserConfig: { ...DEFAULT_ERASER_CONFIG },
   currentColor: { ...DEFAULT_HSV_COLOR },
@@ -127,14 +167,50 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
 
   setTool: (tool) => set({ tool }),
 
+  selectBrushPreset: (id) =>
+    set((state) => {
+      const preset = state.brushPresets[id]
+      if (!preset) return state
+      return {
+        activeBrushId: id,
+        tool: 'brush',
+        brushConfig: { ...preset, color: state.brushConfig.color },
+      }
+    }),
+
   setToolSize: (size) =>
     set((state) => {
       if (!Number.isFinite(size) || state.tool === 'select') return state
       const clamped = clampBrushSize(size)
-      if (state.tool === 'brush') {
-        return { brushConfig: { ...state.brushConfig, size: clamped } }
+      return updateActiveBrushOrEraser(state, { size: clamped })
+    }),
+
+  setToolOpacity: (opacity) =>
+    set((state) => {
+      if (!Number.isFinite(opacity) || state.tool === 'select') return state
+      return updateActiveBrushOrEraser(state, { opacity: clamp(opacity, 0.01, 1) })
+    }),
+
+  setToolSoftness: (softness) =>
+    set((state) => {
+      if (!Number.isFinite(softness) || state.tool === 'select') return state
+      return updateActiveBrushOrEraser(state, { softness: clamp(softness, 0, 1) })
+    }),
+
+  setToolPressureEnabled: (enabled) =>
+    set((state) => {
+      if (state.tool === 'select') return state
+      return updateActiveBrushOrEraser(state, { pressureEnabled: Boolean(enabled) })
+    }),
+
+  hydrateBrushPreset: (id) =>
+    set((state) => {
+      if (!id || !state.brushPresets[id]) return state
+      const preset = state.brushPresets[id]
+      return {
+        activeBrushId: id,
+        brushConfig: { ...preset, color: state.brushConfig.color },
       }
-      return { eraserConfig: { ...state.eraserConfig, size: clamped } }
     }),
 
   pickColor: (hsv) =>

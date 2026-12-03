@@ -62,6 +62,7 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
   const moveActiveLayer = useDrawingStore((state) => state.moveActiveLayer)
 
   const toolsMode = useWorkspaceStore((state) => state.panels.tools.mode)
+  const brushesMode = useWorkspaceStore((state) => state.panels.brushes.mode)
   const layersMode = useWorkspaceStore((state) => state.panels.layers.mode)
   const colorMode = useWorkspaceStore((state) => state.panels.color.mode)
   const quickMenuMode = useWorkspaceStore((state) => state.panels['quick-menu'].mode)
@@ -215,6 +216,13 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
           label: 'Araç Paneli',
           checked: toolsMode !== 'hidden',
           onSelect: () => togglePanelVisible('tools'),
+        },
+        {
+          type: 'item',
+          label: 'Fırçalar Paneli',
+          shortcut: 'F',
+          checked: brushesMode !== 'hidden',
+          onSelect: () => togglePanelVisible('brushes'),
         },
         {
           type: 'item',

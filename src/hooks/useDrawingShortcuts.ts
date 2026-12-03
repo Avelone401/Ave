@@ -200,6 +200,11 @@ export function useDrawingShortcuts(actions: DrawingShortcutActions = {}) {
         return
       }
 
+      if (lower === 'f') {
+        useWorkspaceStore.getState().togglePanelVisible('brushes')
+        return
+      }
+
       if (lower === 'q') {
         useWorkspaceStore.getState().togglePanelVisible('quick-menu')
       }

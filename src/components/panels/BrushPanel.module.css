@@ -1,0 +1,166 @@
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ave-space-2);
+  width: 152px;
+}
+
+.presetList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.compactStack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.presetButton,
+.compactButton {
+  composes: focusRing from '../../styles/global.module.css';
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--ave-border-subtle);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  color: var(--ave-text);
+  cursor: pointer;
+}
+
+.presetButton {
+  justify-content: space-between;
+  gap: var(--ave-space-2);
+  min-height: 24px;
+  padding: 0 var(--ave-space-2);
+  font-size: var(--ave-font-size-sm);
+  text-align: left;
+}
+
+.compactButton {
+  justify-content: center;
+  width: 32px;
+  height: 24px;
+  padding: 0;
+}
+
+.presetName {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.presetButton:hover,
+.compactButton:hover {
+  background: var(--ave-surface);
+  border-color: var(--ave-border);
+}
+
+.divider {
+  height: 1px;
+  background: var(--ave-border-subtle);
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ave-space-1);
+}
+
+.sliderRow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sliderHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--ave-font-size-sm);
+  color: var(--ave-text-muted);
+}
+
+.sliderValue {
+  font-variant-numeric: tabular-nums;
+  color: var(--ave-text);
+}
+
+.slider {
+  composes: focusRing from '../../styles/global.module.css';
+  width: 100%;
+  height: var(--ave-space-4);
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: var(--ave-radius-sm);
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.slider::-webkit-slider-runnable-track {
+  height: var(--ave-space-1);
+  background: var(--ave-surface-sunken);
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+}
+
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: var(--ave-space-3);
+  height: var(--ave-space-4);
+  margin-top: -7px;
+  background: var(--ave-surface-raised);
+  border: 1px solid var(--ave-border-strong);
+  border-radius: var(--ave-radius-sm);
+}
+
+.slider::-moz-range-track {
+  height: var(--ave-space-1);
+  background: var(--ave-surface-sunken);
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+}
+
+.slider::-moz-range-thumb {
+  width: var(--ave-space-3);
+  height: var(--ave-space-4);
+  background: var(--ave-surface-raised);
+  border: 1px solid var(--ave-border-strong);
+  border-radius: var(--ave-radius-sm);
+}
+
+.pressureRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 2px;
+}
+
+.pressureLabel {
+  font-size: var(--ave-font-size-sm);
+  color: var(--ave-text-muted);
+}
+
+.toggleButton {
+  composes: focusRing from '../../styles/global.module.css';
+  min-width: 56px;
+  height: 22px;
+  padding: 0 var(--ave-space-2);
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  font-size: var(--ave-font-size-sm);
+  color: var(--ave-text);
+  cursor: pointer;
+}
+
+.selected,
+.selected:hover {
+  background: var(--ave-accent);
+  border-color: var(--ave-accent);
+  color: var(--ave-accent-text);
+}

@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react'
 import { useDrawingShortcuts } from '@/hooks/useDrawingShortcuts'
 import { CanvasSurface, type CanvasSurfaceHandle } from '@/canvas'
 import { useHomeStore, useWorkspaceStore } from '@/state'
+import { BrushPanel } from '../panels/BrushPanel'
 import { ColorPickerPanel } from '../panels/ColorPickerPanel'
 import { FocusModeRestoreButton } from '../panels/FocusModeRestoreButton'
 import { LayersPanel } from '../panels/LayersPanel'
@@ -50,6 +51,7 @@ export function DrawingView() {
       onCopyToNewLayer: () => canvasRef.current?.copySelectionToNewLayer(),
       onFlip: () => canvasRef.current?.flipSelection(),
       onApply: () => canvasRef.current?.applySelectionTransform(),
+      onCancel: () => canvasRef.current?.cancelSelection(),
     }),
     [],
   )
@@ -72,6 +74,7 @@ export function DrawingView() {
         ) : (
           <>
             <ToolPanel containerRef={workspaceRef} />
+            <BrushPanel containerRef={workspaceRef} />
             <SelectionContextPanel containerRef={workspaceRef} actions={selectionActions} />
             <LayersPanel containerRef={workspaceRef} />
             <ColorPickerPanel containerRef={workspaceRef} />

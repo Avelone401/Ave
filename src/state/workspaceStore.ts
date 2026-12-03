@@ -9,7 +9,14 @@ import {
   type WorkspaceState,
 } from '@/domain'
 
-const PANEL_IDS: PanelId[] = ['tools', 'quick-menu', 'layers', 'color', 'selection']
+const PANEL_IDS: PanelId[] = [
+  'tools',
+  'quick-menu',
+  'layers',
+  'color',
+  'selection',
+  'brushes',
+]
 
 function cloneDefaultPanels(): Record<PanelId, PanelConfig> {
   return {
@@ -18,6 +25,7 @@ function cloneDefaultPanels(): Record<PanelId, PanelConfig> {
     layers: { ...DEFAULT_PANELS.layers },
     color: { ...DEFAULT_PANELS.color },
     selection: { ...DEFAULT_PANELS.selection },
+    brushes: { ...DEFAULT_PANELS.brushes },
   }
 }
 

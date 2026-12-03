@@ -1,6 +1,6 @@
 import type { RefObject } from 'react'
 import { MAX_BRUSH_SIZE, MIN_BRUSH_SIZE } from '@/domain'
-import { useDrawingStore } from '@/state'
+import { useDrawingStore, useWorkspaceStore } from '@/state'
 import { FloatingPanel } from './FloatingPanel'
 import styles from './ToolPanel.module.css'
 
@@ -59,14 +59,20 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
   )
   const setToolSize = useDrawingStore((state) => state.setToolSize)
 
+  function openBrushPanel(event: React.MouseEvent) {
+    event.preventDefault()
+    useWorkspaceStore.getState().setPanelMode('brushes', 'normal')
+  }
+
   const compactTools = (
     <div className={styles.compactStack}>
       <button
         type="button"
         className={`${styles.iconButton} ${tool === 'brush' ? styles.selected : ''}`}
         onClick={() => setTool('brush')}
+        onContextMenu={openBrushPanel}
         aria-label="Fırça (B)"
-        title="Fırça (B)"
+        title="Fırça (B) · Sağ tık: Ayarlar"
       >
         <BrushIcon />
       </button>
@@ -74,8 +80,9 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
         type="button"
         className={`${styles.iconButton} ${tool === 'eraser' ? styles.selected : ''}`}
         onClick={() => setTool('eraser')}
+        onContextMenu={openBrushPanel}
         aria-label="Silgi (E)"
-        title="Silgi (E)"
+        title="Silgi (E) · Sağ tık: Ayarlar"
       >
         <EraserIcon />
       </button>
@@ -104,7 +111,8 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
           type="button"
           className={`${styles.toolButton} ${tool === 'brush' ? styles.selected : ''}`}
           onClick={() => setTool('brush')}
-          title="Fırça (B)"
+          onContextMenu={openBrushPanel}
+          title="Fırça (B) · Sağ tık: Ayarlar"
         >
           <BrushIcon />
           <span>Fırça</span>
@@ -114,7 +122,8 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
           type="button"
           className={`${styles.toolButton} ${tool === 'eraser' ? styles.selected : ''}`}
           onClick={() => setTool('eraser')}
-          title="Silgi (E)"
+          onContextMenu={openBrushPanel}
+          title="Silgi (E) · Sağ tık: Ayarlar"
         >
           <EraserIcon />
           <span>Silgi</span>

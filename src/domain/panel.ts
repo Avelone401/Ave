@@ -1,4 +1,4 @@
-export type PanelId = 'tools' | 'quick-menu' | 'layers' | 'color' | 'selection'
+export type PanelId = 'tools' | 'quick-menu' | 'layers' | 'color' | 'selection' | 'brushes'
 
 export type PanelMode = 'normal' | 'small' | 'hidden'
 
@@ -43,8 +43,15 @@ export const DEFAULT_PANELS: Record<PanelId, PanelConfig> = {
     id: 'selection',
     title: 'Seçim',
     mode: 'normal',
-    x: 168,
+    x: 196,
     y: 16,
+  },
+  brushes: {
+    id: 'brushes',
+    title: 'Fırçalar',
+    mode: 'normal',
+    x: 16,
+    y: 228,
   },
 }
 

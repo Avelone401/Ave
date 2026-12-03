@@ -8,11 +8,21 @@ export interface StrokePoint {
 
 export type Tool = 'brush' | 'eraser' | 'select'
 
+export type BrushKind = 'pen' | 'sketch' | 'ink' | 'marker' | 'airbrush' | 'pixel'
+
 export interface BrushConfig {
+  kind?: BrushKind
   size: number // px at 100% zoom
-  opacity: number // 0..1
+  opacity: number // 0.01..1
   softness: number // 0..1
+  pressureEnabled?: boolean
   color: string // '#000000' default
+}
+
+export type BrushPreset = {
+  id: BrushKind
+  name: string
+  config: BrushConfig
 }
 
 export interface Stroke {
@@ -97,17 +107,91 @@ export function stepBrushSize(currentSize: number, direction: -1 | 1): number {
   return clampBrushSize(currentSize + step)
 }
 
+export const DEFAULT_BRUSH_PRESETS: readonly BrushPreset[] = [
+  {
+    id: 'pen',
+    name: 'Kalem',
+    config: {
+      kind: 'pen',
+      size: 28,
+      opacity: 1,
+      softness: 0.12,
+      pressureEnabled: true,
+      color: '#000000',
+    },
+  },
+  {
+    id: 'sketch',
+    name: 'Eskiz Kalem',
+    config: {
+      kind: 'sketch',
+      size: 18,
+      opacity: 0.72,
+      softness: 0.25,
+      pressureEnabled: true,
+      color: '#000000',
+    },
+  },
+  {
+    id: 'ink',
+    name: 'Mürekkep',
+    config: {
+      kind: 'ink',
+      size: 16,
+      opacity: 1,
+      softness: 0.02,
+      pressureEnabled: true,
+      color: '#000000',
+    },
+  },
+  {
+    id: 'marker',
+    name: 'Marker',
+    config: {
+      kind: 'marker',
+      size: 42,
+      opacity: 0.6,
+      softness: 0.06,
+      pressureEnabled: false,
+      color: '#000000',
+    },
+  },
+  {
+    id: 'airbrush',
+    name: 'Airbrush',
+    config: {
+      kind: 'airbrush',
+      size: 72,
+      opacity: 0.24,
+      softness: 0.88,
+      pressureEnabled: true,
+      color: '#000000',
+    },
+  },
+  {
+    id: 'pixel',
+    name: 'Pixel',
+    config: {
+      kind: 'pixel',
+      size: 12,
+      opacity: 1,
+      softness: 0,
+      pressureEnabled: false,
+      color: '#000000',
+    },
+  },
+]
+
 // Default configs used to initialise brush and eraser state.
 export const DEFAULT_BRUSH_CONFIG: BrushConfig = {
-  size: 28,
-  opacity: 1,
-  softness: 0.12,
-  color: '#000000',
+  ...DEFAULT_BRUSH_PRESETS[0].config,
 }
 
 export const DEFAULT_ERASER_CONFIG: BrushConfig = {
+  kind: 'pen',
   size: 36,
   opacity: 1,
   softness: 0.05,
+  pressureEnabled: true,
   color: '#000000',
 }

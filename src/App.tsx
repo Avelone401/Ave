@@ -26,6 +26,7 @@ export default function App() {
           focusMode: ws.focusMode,
           currentColor: ds.currentColor,
           originalColor: ds.originalColor,
+          activeBrushId: ds.activeBrushId,
         }
         void saveWorkspaceState(JSON.stringify(snapshot)).catch(() => {
           // Non-fatal: persistence retry happens on the next layout or colour change.
@@ -41,6 +42,7 @@ export default function App() {
         useDrawingStore
           .getState()
           .hydrateColors(parsed.currentColor, parsed.originalColor)
+        useDrawingStore.getState().hydrateBrushPreset(parsed.activeBrushId)
       })
       .catch(() => {
         // Ignore unreadable persisted state and keep defaults.
@@ -59,7 +61,8 @@ export default function App() {
     const unsubDrawing = useDrawingStore.subscribe((state, prevState) => {
       if (
         state.currentColor === prevState.currentColor &&
-        state.originalColor === prevState.originalColor
+        state.originalColor === prevState.originalColor &&
+        state.activeBrushId === prevState.activeBrushId
       ) {
         return
       }

@@ -58,11 +58,35 @@
   color: var(--ave-accent-text);
 }
 
-.applyButton {
+.footerActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--ave-space-1);
+}
+
+.footerActionsSingle {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
+.applyButton,
+.cancelButton {
   justify-content: center;
   border-color: var(--ave-border);
   background: var(--ave-surface-raised);
   font-weight: 500;
+}
+
+.applyButton {
+  border-color: var(--ave-accent);
+  background: var(--ave-accent);
+  color: var(--ave-accent-text);
+}
+
+.applyButton:hover:not(:disabled) {
+  border-color: var(--ave-accent);
+  background: var(--ave-accent);
+  color: var(--ave-accent-text);
 }
 
 .divider {
