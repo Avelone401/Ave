@@ -45,11 +45,10 @@ Gradyan yok. Doku yok. Renkli ikon yok.
 
 | | |
 |---|---|
-| Biten | v0.1 — çizim döngüsü · **v0.2 — düzeltmeler, tasarım dili, fırça/silgi boyutu** |
-| Sıradaki | **v0.3 — Tauri kabuğu (gerçek Windows uygulaması)** |
+| Biten | v0.1 — çizim döngüsü · v0.2 — düzeltmeler, tasarım dili, fırça/silgi boyutu · **v0.3 — Tauri kabuğu (Windows uygulaması)** |
+| Sıradaki | **v0.4 — Panel sistemi, Focus Mode ve menü çubuğu** |
 
-> Sıradaki görev: `Docs/Task/AVE-003_Tauri_Shell.md`.
-> Başlamak için makinede Rust (`rustup`) ve Visual Studio C++ Build Tools kurulu olmalıdır.
+> Masaüstündeki **Ave** kısayolu ile doğrudan açılabilir. Sıradaki görev dosyası (`AVE-004`) henüz yazılmadı.
 
 ---
 

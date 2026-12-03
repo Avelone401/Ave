@@ -21,6 +21,10 @@
   --ave-accent: #5b8fb9;
   --ave-accent-text: #ffffff;
 
+  /* Window close hover — sole semantic exception (§Window) */
+  --ave-danger: #c42b1c;
+  --ave-danger-text: #ffffff;
+
   /* Apple-side refinement — small radii, one soft shadow */
   --ave-radius-sm: 4px;
   --ave-radius-md: 6px;

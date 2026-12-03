@@ -20,12 +20,22 @@ button {
 }
 
 .root {
-  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
   font-family: var(--ave-font);
   font-size: var(--ave-font-size);
   line-height: var(--ave-line-height);
   color: var(--ave-text);
   -webkit-font-smoothing: antialiased;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
 }
 
 .focusRing:focus-visible {

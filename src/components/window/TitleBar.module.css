@@ -1,0 +1,83 @@
+.titleBar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: var(--ave-titlebar-height);
+  padding-left: var(--ave-space-3);
+  background: var(--ave-surface);
+  border-bottom: 1px solid var(--ave-border);
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.leading {
+  display: flex;
+  align-items: center;
+  gap: var(--ave-space-2);
+  height: 100%;
+  min-width: 0;
+}
+
+.mark {
+  color: var(--ave-text);
+  flex-shrink: 0;
+}
+
+.appName {
+  font-size: var(--ave-font-size-sm);
+  font-weight: 600;
+  color: var(--ave-text);
+}
+
+.documentTitle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-width: 120px;
+  padding: 0 var(--ave-space-4);
+  font-size: var(--ave-font-size-sm);
+  color: var(--ave-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.controls {
+  display: flex;
+  align-items: stretch;
+  justify-self: end;
+  height: 100%;
+}
+
+.controlButton {
+  composes: focusRing from '../../styles/global.module.css';
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ave-text);
+  cursor: pointer;
+}
+
+.controlButton:hover {
+  background: var(--ave-surface-sunken);
+}
+
+.controlButton:active {
+  background: var(--ave-border-subtle);
+}
+
+.closeButton:hover {
+  background: var(--ave-danger);
+  color: var(--ave-danger-text);
+}
+
+.closeButton:active {
+  background: var(--ave-danger);
+  color: var(--ave-danger-text);
+}

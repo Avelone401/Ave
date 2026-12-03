@@ -1,6 +1,6 @@
 import { useHomeStore } from '@/state'
 import { useHomeKeyboardShortcuts } from '@/hooks/useHomeKeyboardShortcuts'
-import { DrawingView, HomeScreen } from '@/components'
+import { DrawingView, HomeScreen, TitleBar } from '@/components'
 import styles from '@/styles/global.module.css'
 
 export default function App() {
@@ -10,8 +10,11 @@ export default function App() {
 
   return (
     <div className={styles.root}>
-      {view === 'home' && <HomeScreen />}
-      {view === 'drawing' && <DrawingView />}
+      <TitleBar />
+      <div className={styles.content}>
+        {view === 'home' && <HomeScreen />}
+        {view === 'drawing' && <DrawingView />}
+      </div>
     </div>
   )
 }

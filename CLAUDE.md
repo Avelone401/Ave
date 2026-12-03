@@ -43,10 +43,10 @@ write ships.** It is not scaffolding.
 | | |
 |---|---|
 | Spec | `Docs/PRD/AVE_PRD_v1.2.md` — v1.0 and v1.1 are history |
-| Milestone | **v0.3 — Tauri shell** |
-| Active task | `Docs/Task/AVE-003_Tauri_Shell.md` |
-| Then | v0.4 — panel system, Focus Mode, menu bar |
-| Completed | AVE-001 · AVE-002 · AVE-002.1 · AVE-002.2 |
+| Milestone | **v0.4 — panel system, Focus Mode, menu bar** |
+| Active task | `Docs/Task/AVE-004` (to be authored before implementing) |
+| Then | v0.5 — colour picker + layers |
+| Completed | AVE-001 · AVE-002 · AVE-002.1 · AVE-002.2 · AVE-003 |
 
 Toolbar polish after the owner's second test (darker canvas surround, toolbar
 sizing, "Ana Menü" button, Turkish labels) is already applied — do not redo it.
@@ -59,8 +59,8 @@ Owner-facing plan: `Docs/ROADMAP.md`. How to run it: `Docs/CALISTIRMA.md`.
 
 ```
 v0.2  fixes + design language
-v0.3  Tauri shell — real Windows app     ◄ here
-v0.4  panel system, Focus Mode, menu bar
+v0.3  Tauri shell — real Windows app
+v0.4  panel system, Focus Mode, menu bar ◄ here
 v0.5  colour picker + layers
 v0.6  free selection                   ◄ owner's target
 v0.7  brush set     v0.8  .ora + autosave

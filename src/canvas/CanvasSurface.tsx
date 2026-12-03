@@ -6,6 +6,7 @@ import {
   useRef,
 } from 'react'
 import { useDrawingStore } from '@/state'
+import { savePng } from '@/platform/files'
 import type { Stroke, StrokePoint, ViewTransform } from '@/domain'
 import { renderStroke } from './renderStroke'
 import styles from './CanvasSurface.module.css'
@@ -318,12 +319,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
 
           exportCanvas.toBlob((blob) => {
             if (!blob) return
-            const url = URL.createObjectURL(blob)
-            const link = document.createElement('a')
-            link.href = url
-            link.download = `ave-drawing-${Date.now()}.png`
-            link.click()
-            URL.revokeObjectURL(url)
+            void blob.arrayBuffer().then((buffer) => savePng(new Uint8Array(buffer), 'cizim.png'))
           }, 'image/png')
         },
       }),

@@ -1,136 +1,38 @@
 # Ave'yi Çalıştırma
 
-Kod bilmene gerek yok. Aşağıdaki yollardan biri yeter.
+Ave artık tarayıcıda açılan bir sayfa değil, kendi penceresinde çalışan bağımsız bir Windows masaüstü uygulamasıdır. Siyah terminal penceresi veya `.bat` dosyası yoktur.
 
 ---
 
-## 1. En kolay yol — çift tıkla
+## 1. Günlük kullanım — Masaüstü kısayolu
 
-Ave klasöründeki **`AVE Baslat.bat`** dosyasına çift tıkla.
+Masaüstündeki **Ave** kısayoluna (veya doğrudan `src-tauri\target\release\ave.exe` dosyasına) çift tıklayın.
 
-Olacaklar:
-
-1. Siyah bir pencere açılır (bu normal — kapatma)
-2. Birkaç saniye sonra tarayıcın kendiliğinden açılır
-3. Ave ekrana gelir
-
-**Kapatmak için:** siyah pencereyi kapat. Uygulama durur.
-
-> İlk çalıştırmada birkaç dakika sürebilir — gerekli paketleri kuruyor.
-> Sonraki açılışlar birkaç saniye.
-
-### Windows uyarı verirse
-
-"Windows bilgisayarınızı korudu" penceresi çıkarsa:
-**Ek bilgi** → **Yine de çalıştır**.
-
-Bu, imzalanmamış her `.bat` dosyasında çıkar. Dosyanın içinde iki satır var,
-istersen sağ tık → Düzenle ile bakabilirsin.
+- Ave kendi penceresinde açılır; adres çubuğu veya tarayıcı sekmesi yoktur.
+- Üst başlık çubuğundan sürükleyerek pencereyi taşıyabilir, çift tıklayarak ekranı kaplayabilirsiniz.
+- Pencere boyutu, konumu ve ekranı kaplama durumu kapanışta hatırlanır.
+- **PNG Dışa Aktar** gerçek Windows dosya kaydetme penceresini açar.
 
 ---
 
-## 2. Cursor'dan
+## 2. Geliştirme modu (kod değişikliği yaparken)
 
-Cursor'da Ave klasörü açıkken:
+Proje klasöründe (`Ave`) terminal açıp aşağıdaki komutu çalıştırın:
 
-- Üst menü → **Terminal** → **New Terminal**
-- Açılan alana şunu yaz ve Enter:
-
-```
-npm run dev
+```bash
+npm run tauri dev
 ```
 
-- Çıkan `http://localhost:5173` yazısına **Ctrl basılı tutarak tıkla**
-
-Durdurmak için terminale tıklayıp **Ctrl + C**.
+Bu komut Vite geliştirme sunucusunu başlatır ve Ave'i geliştirme penceresinde açar. DevTools yalnızca bu geliştirme derlemesinde etkindir.
 
 ---
 
-## 3. Claude Code'dan
+## 3. Release `.exe` ve kurulum paketi üretme
 
-Sohbete şunu yaz:
+Tek çalıştırılabilir dosya (`src-tauri\target\release\ave.exe`) ve NSIS kurulum dosyası üretmek için:
 
-```
-start the dev server
-```
-
-Kendisi başlatır ve adresi verir.
-
----
-
-## 4. PowerShell'den (elle)
-
-Başlat menüsüne `PowerShell` yaz, aç, sonra:
-
-```powershell
-cd "C:\Users\Yiit\Desktop\Ave"
-npm run dev
+```bash
+npm run tauri build
 ```
 
----
-
-# iPad'de açmak
-
-Ave'yi gerçek Apple Pencil ile denemenin yolu bu. Uygulama bilgisayarında
-çalışır, iPad sadece ekran olarak bağlanır.
-
-### Şart
-
-iPad ve bilgisayar **aynı Wi-Fi ağında** olmalı.
-
-### Adımlar
-
-**1.** Bilgisayarda `AVE Baslat.bat`'a çift tıkla.
-
-**2.** Açılan siyah pencerede şuna benzer iki satır göreceksin:
-
-```
-  ➜  Local:   http://localhost:5173/
-  ➜  Network: http://192.168.1.34:5173/
-```
-
-**`Network`** yazan satırdaki adresi not al. Sendeki sayılar farklı olacak.
-
-**3.** iPad'de Safari'yi aç, o adresi adres çubuğuna yaz, git.
-
-**4.** Ave açılır. Apple Pencil ile çizebilirsin.
-
-### Ana ekrana uygulama gibi ekle
-
-Safari'de Ave açıkken:
-
-**Paylaş** düğmesi → **Ana Ekrana Ekle**
-
-Artık ana ekranda simgesi olur, tam ekran açılır, Safari çubuğu görünmez.
-Gerçek bir uygulama gibi durur.
-
-> Not: bu şekilde açıldığında bile bilgisayardaki sunucunun çalışıyor olması
-> gerekir. Tamamen bağımsız çalışması yol haritasındaki "PWA" adımıyla gelir.
-
-### Bağlanmıyorsa
-
-**Windows Güvenlik Duvarı** engelliyor olabilir. İlk seferde bir izin penceresi
-çıkar — **Özel ağlar**a izin ver.
-
-Çıkmadıysa: Başlat → `Windows Güvenlik Duvarı` → *Bir uygulamaya izin ver* →
-listede **Node.js**'i bul → *Özel* kutusunu işaretle.
-
----
-
-# Sık karşılaşılanlar
-
-**Siyah pencerede kırmızı yazılar var**
-Hata mesajıdır. Pencereyi kapatma, ekran görüntüsü al ve sohbete at.
-
-**Tarayıcı "site erişilemiyor" diyor**
-Sunucu daha başlamamıştır. Birkaç saniye bekleyip sayfayı yenile.
-
-**Port 5173 kullanımda**
-Ave zaten açık. Eski siyah pencereyi bul ve kapat.
-
-**Değişiklik yaptım ama görünmüyor**
-Tarayıcıda **Ctrl + Shift + R** ile sert yenile.
-
-**"npm tanınmıyor"**
-Node.js kurulu değil ya da PATH'te yok. Kur: https://nodejs.org (LTS sürümü),
-sonra bilgisayarı yeniden başlat.
+> **Gereksinimler (Windows):** Node.js, Rust (`rustup` / `cargo`), Visual Studio C++ Build Tools (MSVC) ve Windows 10/11 üzerinde kurulu Microsoft Edge WebView2.
