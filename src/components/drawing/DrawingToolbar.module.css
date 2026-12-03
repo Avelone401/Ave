@@ -2,28 +2,37 @@
   display: flex;
   align-items: center;
   gap: var(--ave-space-2);
-  height: var(--ave-titlebar-height);
-  padding: 0 var(--ave-space-4);
+  min-height: 40px;
+  padding: var(--ave-space-2) var(--ave-space-3);
   background: var(--ave-surface);
   border-bottom: 1px solid var(--ave-border);
   flex-shrink: 0;
 }
 
+.separator {
+  width: 1px;
+  align-self: stretch;
+  margin: 0 var(--ave-space-1);
+  background: var(--ave-border);
+}
+
 .button {
   composes: focusRing from '../../styles/global.module.css';
-  padding: var(--ave-space-2) var(--ave-space-4);
-  border: none;
+  min-height: 26px;
+  padding: 0 var(--ave-space-3);
+  border: 1px solid var(--ave-border-subtle);
   border-radius: var(--ave-radius-sm);
   background: var(--ave-surface-raised);
   color: var(--ave-text);
   cursor: pointer;
 }
 
-.button:hover {
-  background: var(--ave-surface-sunken);
+.button:hover:not(:disabled) {
+  background: var(--ave-surface-overlay);
+  border-color: var(--ave-border);
 }
 
-.button:active {
+.button:active:not(:disabled) {
   background: var(--ave-surface-sunken);
 }
 
@@ -32,11 +41,9 @@
   cursor: default;
 }
 
-.selected {
+.selected,
+.selected:hover:not(:disabled) {
   background: var(--ave-accent);
+  border-color: var(--ave-accent);
   color: var(--ave-accent-text);
-}
-
-.selected:hover {
-  background: var(--ave-accent);
 }

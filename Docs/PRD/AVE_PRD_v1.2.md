@@ -207,7 +207,8 @@ token swap and nothing else — do not hardcode colours anywhere.
 ```css
 :root {
   /* Surfaces — fully desaturated, no colour cast */
-  --ave-bg:              #7a7a7a;  /* area around the canvas */
+  --ave-bg:              #565656;  /* area around the canvas — deliberately dark
+                                      so the white canvas reads as a sheet */
   --ave-surface:         #d6d6d6;  /* panels, toolbars, menu bar */
   --ave-surface-raised:  #e4e4e4;  /* buttons and inputs at rest */
   --ave-surface-sunken:  #c2c2c2;  /* pressed and active states */
@@ -270,6 +271,13 @@ token swap and nothing else — do not hardcode colours anywhere.
 6. **Spacing on the 4 px grid.** Generous inside panels, tight between related
    controls.
 7. **Animation remains forbidden** except the 0.15 s panel slide (§2.3).
+
+### 6.5 Interface language (D-117)
+
+**The interface is in Turkish.** Menus, buttons, dialogs, tooltips and error
+messages. Code, comments, documentation and commit messages stay in English.
+
+There is no language switcher in v1.0. Localisation is a v2 concern.
 
 ### 6.4 What this replaces
 
@@ -601,6 +609,7 @@ accounts · advertising · telemetry · network requirements
 | D-114 | Own menu bar, six menus | Approved |
 | **D-115** | **Ave ships as a Tauri desktop application** | **New** |
 | **D-116** | **Modern retro design language (§6)** | **New — supersedes D-008** |
+| **D-117** | **Interface language is Turkish; code and docs are English** | **New** |
 
 ---
 

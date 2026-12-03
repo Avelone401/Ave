@@ -1,6 +1,7 @@
 :root {
   /* Surfaces — fully desaturated, no colour cast */
-  --ave-bg: #7a7a7a; /* area around the canvas */
+  --ave-bg: #565656; /* area around the canvas — deliberately dark so the
+                        white canvas reads as a sheet lying on a desk */
   --ave-surface: #d6d6d6; /* panels, toolbars, menu bar */
   --ave-surface-raised: #e4e4e4; /* buttons and inputs at rest */
   --ave-surface-sunken: #c2c2c2; /* pressed and active states */

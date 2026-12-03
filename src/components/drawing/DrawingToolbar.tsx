@@ -1,11 +1,16 @@
-import { useDrawingStore } from '@/state'
+import { useDrawingStore, useHomeStore } from '@/state'
 import styles from './DrawingToolbar.module.css'
 
 type DrawingToolbarProps = {
   onExport: () => void
 }
 
+function classes(...values: Array<string | false | undefined>) {
+  return values.filter(Boolean).join(' ')
+}
+
 export function DrawingToolbar({ onExport }: DrawingToolbarProps) {
+  const goHome = useHomeStore((state) => state.goHome)
   const tool = useDrawingStore((state) => state.tool)
   const setTool = useDrawingStore((state) => state.setTool)
   const undo = useDrawingStore((state) => state.undo)
@@ -15,30 +20,40 @@ export function DrawingToolbar({ onExport }: DrawingToolbarProps) {
 
   return (
     <div className={styles.toolbar}>
+      <button type="button" className={styles.button} onClick={goHome}>
+        Ana Menü
+      </button>
+
+      <span className={styles.separator} aria-hidden="true" />
+
       <button
         type="button"
-        className={[styles.button, tool === 'brush' && styles.selected].filter(Boolean).join(' ')}
+        className={classes(styles.button, tool === 'brush' && styles.selected)}
         onClick={() => setTool('brush')}
       >
-        Brush
+        Fırça
       </button>
       <button
         type="button"
-        className={[styles.button, tool === 'eraser' && styles.selected]
-          .filter(Boolean)
-          .join(' ')}
+        className={classes(styles.button, tool === 'eraser' && styles.selected)}
         onClick={() => setTool('eraser')}
       >
-        Eraser
+        Silgi
       </button>
+
+      <span className={styles.separator} aria-hidden="true" />
+
       <button type="button" className={styles.button} onClick={undo} disabled={!canUndo}>
-        Undo
+        Geri Al
       </button>
       <button type="button" className={styles.button} onClick={redo} disabled={!canRedo}>
-        Redo
+        İleri Al
       </button>
+
+      <span className={styles.separator} aria-hidden="true" />
+
       <button type="button" className={styles.button} onClick={onExport}>
-        Export PNG
+        PNG Dışa Aktar
       </button>
     </div>
   )

@@ -44,14 +44,12 @@ write ships.** It is not scaffolding.
 |---|---|
 | Spec | `Docs/PRD/AVE_PRD_v1.2.md` — v1.0 and v1.1 are history |
 | Milestone | **v0.2 — fixes and the design language** |
-| Active task | `Docs/Task/AVE-002.1_Fixes.md` — **deferred once already, must be done first** |
-| Then | `Docs/Task/AVE-002.2_Brush_Size.md` |
-| Completed | v0.1 — AVE-001 Home Screen · AVE-002 Canvas and Brush |
+| Active task | `Docs/Task/AVE-002.2_Brush_Size.md` |
+| Then | `Docs/Task/AVE-003_Tauri_Shell.md` (v0.3) |
+| Completed | AVE-001 · AVE-002 · AVE-002.1 |
 
-> **AVE-002.1 is not optional.** It fixes the eraser live preview, the dead-end
-> New Drawing flow, stroke sharpness, and it establishes the design system that
-> every later milestone inherits. Nothing should be built on top of v0.1 until it
-> lands.
+Toolbar polish after the owner's second test (darker canvas surround, toolbar
+sizing, "Ana Menü" button, Turkish labels) is already applied — do not redo it.
 
 Owner-facing plan: `Docs/ROADMAP.md`. How to run it: `Docs/CALISTIRMA.md`.
 
