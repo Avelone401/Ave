@@ -155,9 +155,12 @@ export function useDrawingShortcuts(actions: DrawingShortcutActions = {}) {
       // require AltGr (which browsers report as ctrlKey + altKey).
       if (event.key === '[' || event.key === ']') {
         event.preventDefault()
-        const { tool, brushConfig, eraserConfig, setToolSize } = useDrawingStore.getState()
+        const { tool, brushConfig, eraserConfig, setToolSize, flashSizePreview } =
+          useDrawingStore.getState()
+        if (tool === 'select') return
         const currentSize = tool === 'brush' ? brushConfig.size : eraserConfig.size
         setToolSize(stepBrushSize(currentSize, event.key === ']' ? 1 : -1))
+        flashSizePreview()
         return
       }
 

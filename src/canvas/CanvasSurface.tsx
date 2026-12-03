@@ -67,6 +67,18 @@ function makeOpId(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
 }
 
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '')
+  if (clean.length !== 6) return `rgb(35 35 35 / ${alpha})`
+  const r = Number.parseInt(clean.slice(0, 2), 16)
+  const g = Number.parseInt(clean.slice(2, 4), 16)
+  const b = Number.parseInt(clean.slice(4, 6), 16)
+  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) {
+    return `rgb(35 35 35 / ${alpha})`
+  }
+  return `rgb(${r} ${g} ${b} / ${alpha})`
+}
+
 type TouchPoint = { x: number; y: number }
 type TouchGesture = { midpoint: TouchPoint; distance: number }
 type TransformDragState = {
@@ -128,6 +140,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     const spacePressedRef = useRef(false)
     const touchPointsRef = useRef<Map<number, TouchPoint>>(new Map())
     const gestureRef = useRef<TouchGesture | null>(null)
+    const lastPointerViewportRef = useRef<TouchPoint | null>(null)
     const hasFitRef = useRef(false)
 
     const [liveLassoPath, setLiveLassoPath] = useState<SelectionPoint[] | null>(null)
@@ -137,6 +150,12 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     const layers = useDrawingStore((state) => state.layers)
     const selection = useDrawingStore((state) => state.selection)
     const view = useDrawingStore((state) => state.view)
+    const tool = useDrawingStore((state) => state.tool)
+    const activeBrushId = useDrawingStore((state) => state.activeBrushId)
+    const brushConfig = useDrawingStore((state) => state.brushConfig)
+    const eraserConfig = useDrawingStore((state) => state.eraserConfig)
+    const sizePreviewVisible = useDrawingStore((state) => state.sizePreviewVisible)
+    const sizePreviewToken = useDrawingStore((state) => state.sizePreviewToken)
     const docWidth = useDrawingStore((state) => state.documentWidth)
     const docHeight = useDrawingStore((state) => state.documentHeight)
     const loadedLayerBitmaps = useDrawingStore((state) => state.loadedLayerBitmaps)
@@ -515,6 +534,15 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       })
     }, [loadedLayerBitmaps, docWidth, docHeight, resetToken])
 
+    // Auto-hide keyboard/arrow-triggered brush size preview after a short pause.
+    useEffect(() => {
+      if (sizePreviewToken === 0) return
+      const timer = window.setTimeout(() => {
+        useDrawingStore.getState().setSizePreviewVisible(false)
+      }, 900)
+      return () => window.clearTimeout(timer)
+    }, [sizePreviewToken])
+
     // Keep live preview synced when selection transform changes (e.g. Çevir) or reverts.
     useEffect(() => {
       if (!selection || isIdentityTransform(selection.transform)) {
@@ -791,6 +819,8 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         )
         return
       }
+
+      lastPointerViewportRef.current = getViewportPoint(event.clientX, event.clientY)
 
       if (panPointerIdRef.current === event.pointerId && panLastPointRef.current) {
         const dx = event.clientX - panLastPointRef.current.x
@@ -1157,6 +1187,32 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         })()
       : null
 
+    const sizePreview =
+      sizePreviewVisible && tool !== 'select'
+        ? (() => {
+            const activeConfig = tool === 'brush' ? brushConfig : eraserConfig
+            const diameter = Math.max(2, activeConfig.size * view.scale)
+            const pointerPos = lastPointerViewportRef.current
+            const isPixelBrush = tool === 'brush' && activeBrushId === 'pixel'
+            const background =
+              tool === 'brush'
+                ? activeConfig.softness > 0.05 && !isPixelBrush
+                  ? `radial-gradient(circle, ${hexToRgba(activeConfig.color, Math.max(0.18, activeConfig.opacity * 0.42))} ${Math.round((1 - activeConfig.softness) * 55)}%, ${hexToRgba(activeConfig.color, 0)} 100%)`
+                  : hexToRgba(activeConfig.color, Math.max(0.14, activeConfig.opacity * 0.25))
+                : undefined
+
+            return {
+              size: activeConfig.size,
+              diameter,
+              isEraser: tool === 'eraser',
+              isPixel: isPixelBrush,
+              background,
+              left: pointerPos ? `${pointerPos.x}px` : '50%',
+              top: pointerPos ? `${pointerPos.y}px` : '50%',
+            }
+          })()
+        : null
+
     return (
       <div
         ref={viewportRef}
@@ -1165,6 +1221,9 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
+        onPointerLeave={() => {
+          lastPointerViewportRef.current = null
+        }}
       >
         <div
           className={styles.stage}
@@ -1207,6 +1266,31 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
             </svg>
           )}
         </div>
+
+        {sizePreview && (
+          <div
+            className={styles.sizePreviewAnchor}
+            style={{ left: sizePreview.left, top: sizePreview.top }}
+            aria-hidden="true"
+            data-testid="brush-size-preview"
+          >
+            <div
+              className={[
+                styles.sizePreviewShape,
+                sizePreview.isPixel ? styles.sizePreviewPixel : '',
+                sizePreview.isEraser ? styles.sizePreviewEraser : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              style={{
+                width: `${sizePreview.diameter}px`,
+                height: `${sizePreview.diameter}px`,
+                background: sizePreview.background,
+              }}
+            />
+            <span className={styles.sizePreviewLabel}>{sizePreview.size} px</span>
+          </div>
+        )}
       </div>
     )
   },

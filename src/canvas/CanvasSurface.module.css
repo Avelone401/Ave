@@ -6,6 +6,10 @@
   touch-action: none;
   user-select: none;
   background: var(--ave-bg);
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='17' height='17' viewBox='0 0 17 17'%3E%3Cpath d='M8.5 3.5V13.5M3.5 8.5H13.5' stroke='%23ffffff' stroke-width='3' stroke-linecap='square'/%3E%3Cpath d='M8.5 4V13M4 8.5H13' stroke='%23232323' stroke-width='1.4' stroke-linecap='square'/%3E%3C/svg%3E")
+    8 8,
+    crosshair;
 }
 
 .panReady {
@@ -62,4 +66,46 @@
   stroke: var(--ave-accent);
   stroke-width: 1.5px;
   vector-effect: non-scaling-stroke;
+}
+
+.sizePreviewAnchor {
+  position: absolute;
+  pointer-events: none;
+  z-index: 5;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.sizePreviewShape {
+  border: 1px solid #232323;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px #ffffff,
+    inset 0 0 0 1px #ffffff;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.sizePreviewPixel {
+  border-radius: 0;
+}
+
+.sizePreviewEraser {
+  border-style: dashed;
+  background: rgb(255 255 255 / 35%);
+}
+
+.sizePreviewLabel {
+  margin-top: var(--ave-space-2);
+  padding: 2px var(--ave-space-2);
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-overlay);
+  color: var(--ave-text);
+  font-size: var(--ave-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--ave-shadow-panel);
+  white-space: nowrap;
 }

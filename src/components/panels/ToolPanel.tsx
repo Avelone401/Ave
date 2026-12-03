@@ -1,4 +1,4 @@
-import type { RefObject } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import { MAX_BRUSH_SIZE, MIN_BRUSH_SIZE } from '@/domain'
 import { useDrawingStore, useWorkspaceStore } from '@/state'
 import { FloatingPanel } from './FloatingPanel'
@@ -58,6 +58,39 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
     state.tool === 'brush' ? state.brushConfig.size : state.eraserConfig.size,
   )
   const setToolSize = useDrawingStore((state) => state.setToolSize)
+  const setSizePreviewVisible = useDrawingStore((state) => state.setSizePreviewVisible)
+  const flashSizePreview = useDrawingStore((state) => state.flashSizePreview)
+
+  const isDraggingSliderRef = useRef(false)
+  const cleanupDragRef = useRef<(() => void) | null>(null)
+
+  useEffect(() => {
+    return () => {
+      cleanupDragRef.current?.()
+    }
+  }, [])
+
+  function handleSizeSliderPointerDown() {
+    cleanupDragRef.current?.()
+    isDraggingSliderRef.current = true
+    setSizePreviewVisible(true)
+
+    function endDrag() {
+      isDraggingSliderRef.current = false
+      setSizePreviewVisible(false)
+      window.removeEventListener('pointerup', endDrag)
+      window.removeEventListener('pointercancel', endDrag)
+      cleanupDragRef.current = null
+    }
+
+    window.addEventListener('pointerup', endDrag, { once: true })
+    window.addEventListener('pointercancel', endDrag, { once: true })
+    cleanupDragRef.current = () => {
+      isDraggingSliderRef.current = false
+      window.removeEventListener('pointerup', endDrag)
+      window.removeEventListener('pointercancel', endDrag)
+    }
+  }
 
   function openBrushPanel(event: React.MouseEvent) {
     event.preventDefault()
@@ -156,7 +189,18 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
                 step={1}
                 value={activeSize}
                 aria-label={tool === 'brush' ? 'Fırça boyutu' : 'Silgi boyutu'}
-                onChange={(event) => setToolSize(Number(event.target.value))}
+                onPointerDown={handleSizeSliderPointerDown}
+                onChange={(event) => {
+                  setToolSize(Number(event.target.value))
+                  if (!isDraggingSliderRef.current) {
+                    flashSizePreview()
+                  }
+                }}
+                onBlur={() => {
+                  if (!isDraggingSliderRef.current) {
+                    setSizePreviewVisible(false)
+                  }
+                }}
               />
             </div>
           </>

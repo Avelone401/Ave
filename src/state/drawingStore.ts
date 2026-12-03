@@ -129,6 +129,8 @@ type DrawingState = {
   autosaveStatus: AutosaveStatus
   lastSavedAt: number | null
   loadedLayerBitmaps: LoadedLayerBitmap[]
+  sizePreviewVisible: boolean
+  sizePreviewToken: number
   // Bumped by reset()/loadDocument() so the canvas layer can notice a fresh
   // document even if it doesn't unmount, and clear state not derived from ops.
   resetToken: number
@@ -169,6 +171,8 @@ type DrawingActions = {
   redo: () => void
   clearPendingBake: () => void
   setView: (view: ViewTransform) => void
+  setSizePreviewVisible: (visible: boolean) => void
+  flashSizePreview: () => void
   loadDocument: (payload: LoadDocumentPayload) => void
   clearLoadedLayerBitmaps: () => void
   markDocumentSaved: (filePath: string | null, documentName?: string) => void
@@ -207,6 +211,8 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
   autosaveStatus: 'idle',
   lastSavedAt: null,
   loadedLayerBitmaps: [],
+  sizePreviewVisible: false,
+  sizePreviewToken: 0,
   resetToken: 0,
 
   setTool: (tool) => set({ tool }),
@@ -541,6 +547,18 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
   setView: (view) =>
     set({ view: { ...view, scale: clamp(view.scale, MIN_SCALE, MAX_SCALE) } }),
 
+  setSizePreviewVisible: (visible) => set({ sizePreviewVisible: visible }),
+
+  flashSizePreview: () =>
+    set((state) =>
+      state.tool === 'select'
+        ? state
+        : {
+            sizePreviewVisible: true,
+            sizePreviewToken: state.sizePreviewToken + 1,
+          },
+    ),
+
   loadDocument: (payload) =>
     set((state) => {
       const nextBrushId =
@@ -576,6 +594,7 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
         contentRevision: 0,
         autosaveStatus: 'idle',
         lastSavedAt: null,
+        sizePreviewVisible: false,
         resetToken: state.resetToken + 1,
       }
     }),
@@ -619,6 +638,7 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
         autosaveStatus: 'idle',
         lastSavedAt: null,
         loadedLayerBitmaps: [],
+        sizePreviewVisible: false,
         resetToken: state.resetToken + 1,
       }
     }),
