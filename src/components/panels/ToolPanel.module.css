@@ -46,9 +46,10 @@
 
 .selected,
 .selected:hover {
-  background: var(--ave-accent);
-  border-color: var(--ave-accent);
-  color: var(--ave-accent-text);
+  background: var(--ave-surface-sunken);
+  border-color: var(--ave-border-strong);
+  color: var(--ave-text);
+  font-weight: 500;
 }
 
 .divider {
@@ -117,8 +118,8 @@
 }
 
 .sizeSlider:active::-webkit-slider-thumb {
-  background: var(--ave-accent);
-  border-color: var(--ave-accent);
+  background: var(--ave-surface-sunken);
+  border-color: var(--ave-border-strong);
 }
 
 .sizeSlider::-moz-range-track {
@@ -141,6 +142,6 @@
 }
 
 .sizeSlider:active::-moz-range-thumb {
-  background: var(--ave-accent);
-  border-color: var(--ave-accent);
+  background: var(--ave-surface-sunken);
+  border-color: var(--ave-border-strong);
 }

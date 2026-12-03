@@ -17,8 +17,8 @@
   --ave-text-muted: #616161;
   --ave-text-disabled: #9a9a9a;
 
-  /* The only colour in the interface */
-  --ave-accent: #5b8fb9;
+  /* Neutral monochrome accent */
+  --ave-accent: #6e6e6e;
   --ave-accent-text: #ffffff;
 
   /* Window close hover — sole semantic exception (§Window) */

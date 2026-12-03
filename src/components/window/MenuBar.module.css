@@ -64,8 +64,8 @@
 }
 
 .menuItem:hover:not(:disabled) {
-  background: var(--ave-accent);
-  color: var(--ave-accent-text);
+  background: var(--ave-surface-sunken);
+  color: var(--ave-text);
 }
 
 .menuItem:disabled {
@@ -92,7 +92,7 @@
 }
 
 .menuItem:hover:not(:disabled) .itemShortcut {
-  color: var(--ave-accent-text);
+  color: var(--ave-text);
 }
 
 .divider {

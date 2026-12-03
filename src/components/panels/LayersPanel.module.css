@@ -125,12 +125,14 @@
 
 .selected,
 .selected:hover {
-  background: var(--ave-accent);
-  color: var(--ave-accent-text);
+  background: var(--ave-surface-sunken);
+  border-color: var(--ave-border-strong);
+  color: var(--ave-text);
+  font-weight: 500;
 }
 
 .dropTarget {
-  border-top: 2px solid var(--ave-accent);
+  border-top: 2px solid var(--ave-border-strong);
 }
 
 .rowIconButton {

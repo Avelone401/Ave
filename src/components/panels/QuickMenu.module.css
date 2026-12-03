@@ -45,9 +45,10 @@
 
 .selected,
 .selected:hover:not(:disabled) {
-  background: var(--ave-accent);
-  border-color: var(--ave-accent);
-  color: var(--ave-accent-text);
+  background: var(--ave-surface-sunken);
+  border-color: var(--ave-border-strong);
+  color: var(--ave-text);
+  font-weight: 500;
 }
 
 .panelActive {
