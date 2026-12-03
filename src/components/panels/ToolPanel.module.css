@@ -1,25 +1,23 @@
-.toolbar {
+.normalStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ave-space-1);
+  width: 120px;
+}
+
+.compactStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ave-space-1);
+}
+
+.toolButton,
+.iconButton {
+  composes: focusRing from '../../styles/global.module.css';
   display: flex;
   align-items: center;
   gap: var(--ave-space-2);
-  min-height: 40px;
-  padding: var(--ave-space-2) var(--ave-space-3);
-  background: var(--ave-surface);
-  border-bottom: 1px solid var(--ave-border);
-  flex-shrink: 0;
-}
-
-.separator {
-  width: 1px;
-  align-self: stretch;
-  margin: 0 var(--ave-space-1);
-  background: var(--ave-border);
-}
-
-.button {
-  composes: focusRing from '../../styles/global.module.css';
-  min-height: 26px;
-  padding: 0 var(--ave-space-3);
+  min-height: 28px;
   border: 1px solid var(--ave-border-subtle);
   border-radius: var(--ave-radius-sm);
   background: var(--ave-surface-raised);
@@ -27,37 +25,65 @@
   cursor: pointer;
 }
 
-.button:hover:not(:disabled) {
-  background: var(--ave-surface-overlay);
+.toolButton {
+  justify-content: flex-start;
+  padding: 0 var(--ave-space-2);
+  font-size: var(--ave-font-size-sm);
+}
+
+.iconButton {
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+
+.toolButton:hover,
+.iconButton:hover {
+  background: var(--ave-surface);
   border-color: var(--ave-border);
 }
 
-.button:active:not(:disabled) {
-  background: var(--ave-surface-sunken);
-}
-
-.button:disabled {
-  color: var(--ave-text-disabled);
-  cursor: default;
-}
-
 .selected,
-.selected:hover:not(:disabled) {
+.selected:hover {
   background: var(--ave-accent);
   border-color: var(--ave-accent);
   color: var(--ave-accent-text);
 }
 
-.sizeControl {
+.divider {
+  height: 1px;
+  margin: var(--ave-space-1) 0;
+  background: var(--ave-border-subtle);
+}
+
+.sizeSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ave-space-1);
+  padding: var(--ave-space-1) 0;
+}
+
+.sizeHeader {
   display: flex;
   align-items: center;
-  gap: var(--ave-space-2);
-  margin-left: var(--ave-space-1);
+  justify-content: space-between;
+}
+
+.sizeLabel {
+  font-size: var(--ave-font-size-sm);
+  color: var(--ave-text-muted);
+}
+
+.sizeValue {
+  font-size: var(--ave-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--ave-text);
 }
 
 .sizeSlider {
   composes: focusRing from '../../styles/global.module.css';
-  width: 112px;
+  width: 100%;
   height: var(--ave-space-4);
   margin: 0;
   padding: 0;
@@ -117,12 +143,4 @@
 .sizeSlider:active::-moz-range-thumb {
   background: var(--ave-accent);
   border-color: var(--ave-accent);
-}
-
-.sizeValue {
-  min-width: 3ch;
-  text-align: right;
-  font-size: var(--ave-font-size-sm);
-  font-variant-numeric: tabular-nums;
-  color: var(--ave-text-muted);
 }

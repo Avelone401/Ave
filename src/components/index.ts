@@ -1,3 +1,5 @@
 export { HomeScreen } from './home/HomeScreen'
 export { DrawingView } from './drawing/DrawingView'
 export { TitleBar } from './window/TitleBar'
+export { ToolPanel } from './panels/ToolPanel'
+export { QuickMenu } from './panels/QuickMenu'

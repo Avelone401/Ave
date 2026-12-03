@@ -1,0 +1,27 @@
+.restoreButton {
+  composes: focusRing from '../../styles/global.module.css';
+  position: absolute;
+  top: var(--ave-space-2);
+  right: var(--ave-space-2);
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface);
+  color: var(--ave-text);
+  box-shadow: var(--ave-shadow-panel);
+  cursor: pointer;
+}
+
+.restoreButton:hover {
+  background: var(--ave-surface-overlay);
+}
+
+.restoreButton:active {
+  background: var(--ave-surface-sunken);
+}

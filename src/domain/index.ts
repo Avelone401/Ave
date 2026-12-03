@@ -1,5 +1,6 @@
-export type { PanelConfig, PanelId } from './panel'
-export type { WorkspaceState } from './workspace'
+export type { PanelConfig, PanelId, PanelMode } from './panel'
+export { DEFAULT_PANELS, nextPanelMode } from './panel'
+export type { WorkspaceSnapshot, WorkspaceState } from './workspace'
 export type { RecentFile, RecentFileId } from './recentFile'
 export type { StrokePoint, BrushConfig, Stroke, Tool } from './stroke'
 export {

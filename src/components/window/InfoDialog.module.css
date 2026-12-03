@@ -1,0 +1,119 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ave-space-4);
+  background: rgb(0 0 0 / 32%);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  background: var(--ave-surface-overlay);
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-lg);
+  box-shadow: var(--ave-shadow-panel);
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  padding: var(--ave-space-3) var(--ave-space-4);
+  background: var(--ave-surface);
+  border-bottom: 1px solid var(--ave-border);
+}
+
+.title {
+  font-size: var(--ave-font-size);
+  font-weight: 600;
+  color: var(--ave-text);
+}
+
+.body {
+  padding: var(--ave-space-4);
+}
+
+.aboutContent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ave-space-2);
+}
+
+.aboutName {
+  margin: 0;
+  font-size: var(--ave-font-size);
+  font-weight: 600;
+  color: var(--ave-text);
+}
+
+.aboutText {
+  margin: 0;
+  color: var(--ave-text);
+}
+
+.aboutMeta {
+  margin: 0;
+  font-size: var(--ave-font-size-sm);
+  color: var(--ave-text-muted);
+}
+
+.shortcutList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ave-space-2);
+}
+
+.shortcutRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ave-space-3);
+}
+
+.shortcutLabel {
+  font-size: var(--ave-font-size-sm);
+  color: var(--ave-text);
+}
+
+.kbd {
+  padding: 2px var(--ave-space-2);
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  font-family: var(--ave-font);
+  font-size: var(--ave-font-size-sm);
+  color: var(--ave-text);
+  white-space: nowrap;
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--ave-space-3) var(--ave-space-4);
+  background: var(--ave-surface);
+  border-top: 1px solid var(--ave-border);
+}
+
+.closeButton {
+  composes: focusRing from '../../styles/global.module.css';
+  min-height: 28px;
+  padding: 0 var(--ave-space-4);
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  color: var(--ave-text);
+  cursor: pointer;
+}
+
+.closeButton:hover {
+  background: var(--ave-surface-overlay);
+}
+
+.closeButton:active {
+  background: var(--ave-surface-sunken);
+}

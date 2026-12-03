@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { save } from '@tauri-apps/plugin-dialog'
 import { writeFile } from '@tauri-apps/plugin-fs'
@@ -54,4 +55,16 @@ export async function onWindowResized(handler: () => void): Promise<() => void> 
   return getCurrentWindow().onResized(() => {
     handler()
   })
+}
+
+/** Loads persisted workspace layout JSON from Tauri's app config directory. */
+export async function loadWorkspaceState(): Promise<string | null> {
+  if (!isTauriRuntime()) return null
+  return invoke<string | null>('load_workspace_state')
+}
+
+/** Persists workspace layout JSON to Tauri's app config directory. */
+export async function saveWorkspaceState(json: string): Promise<void> {
+  if (!isTauriRuntime()) return
+  await invoke('save_workspace_state', { json })
 }

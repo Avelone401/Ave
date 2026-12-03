@@ -24,6 +24,10 @@ type TouchGesture = { midpoint: TouchPoint; distance: number }
 
 export type CanvasSurfaceHandle = {
   exportPng: () => void
+  zoomIn: () => void
+  zoomOut: () => void
+  resetZoom: () => void
+  fitToViewport: () => void
 }
 
 type CanvasSurfaceProps = {
@@ -41,6 +45,9 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
 
     const currentStrokeRef = useRef<Stroke | null>(null)
     const activePointerIdRef = useRef<number | null>(null)
+    const panPointerIdRef = useRef<number | null>(null)
+    const panLastPointRef = useRef<TouchPoint | null>(null)
+    const spacePressedRef = useRef(false)
     const touchPointsRef = useRef<Map<number, TouchPoint>>(new Map())
     const gestureRef = useRef<TouchGesture | null>(null)
     const hasFitRef = useRef(false)
@@ -67,6 +74,39 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         x: (rect.width - CANVAS_SIZE * fitScale) / 2,
         y: (rect.height - CANVAS_SIZE * fitScale) / 2,
         scale: fitScale,
+      })
+    }
+
+    function zoomToScale(targetScale: number) {
+      const el = viewportRef.current
+      if (!el) return
+      const rect = el.getBoundingClientRect()
+      if (rect.width === 0 || rect.height === 0) return
+
+      const { view } = useDrawingStore.getState()
+      const newScale = clamp(targetScale, MIN_SCALE, MAX_SCALE)
+      const center = { x: rect.width / 2, y: rect.height / 2 }
+      const anchor = {
+        x: (center.x - view.x) / view.scale,
+        y: (center.y - view.y) / view.scale,
+      }
+      useDrawingStore.getState().setView({
+        x: center.x - anchor.x * newScale,
+        y: center.y - anchor.y * newScale,
+        scale: newScale,
+      })
+    }
+
+    function resetZoom() {
+      const el = viewportRef.current
+      if (!el) return
+      const rect = el.getBoundingClientRect()
+      if (rect.width === 0 || rect.height === 0) return
+
+      useDrawingStore.getState().setView({
+        x: (rect.width - CANVAS_SIZE) / 2,
+        y: (rect.height - CANVAS_SIZE) / 2,
+        scale: 1,
       })
     }
 
@@ -157,6 +197,45 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       return () => el.removeEventListener('wheel', handleWheel)
     }, [])
 
+    // Space-to-pan modifier tracking for desktop mouse/pen navigation.
+    useEffect(() => {
+      function isTextInput(target: EventTarget | null) {
+        return (
+          target instanceof HTMLTextAreaElement ||
+          (target instanceof HTMLInputElement && target.type !== 'range') ||
+          (target instanceof HTMLElement && target.isContentEditable)
+        )
+      }
+
+      function handleKeyDown(event: KeyboardEvent) {
+        if (event.code !== 'Space' || isTextInput(event.target)) return
+        event.preventDefault()
+        if (!spacePressedRef.current) {
+          spacePressedRef.current = true
+          viewportRef.current?.classList.add(styles.panReady)
+        }
+      }
+
+      function clearSpacePan() {
+        if (!spacePressedRef.current) return
+        spacePressedRef.current = false
+        viewportRef.current?.classList.remove(styles.panReady)
+      }
+
+      function handleKeyUp(event: KeyboardEvent) {
+        if (event.code === 'Space') clearSpacePan()
+      }
+
+      window.addEventListener('keydown', handleKeyDown)
+      window.addEventListener('keyup', handleKeyUp)
+      window.addEventListener('blur', clearSpacePan)
+      return () => {
+        window.removeEventListener('keydown', handleKeyDown)
+        window.removeEventListener('keyup', handleKeyUp)
+        window.removeEventListener('blur', clearSpacePan)
+      }
+    }, [])
+
     function getViewportPoint(clientX: number, clientY: number): TouchPoint {
       const rect = viewportRef.current!.getBoundingClientRect()
       return { x: clientX - rect.left, y: clientY - rect.top }
@@ -227,7 +306,21 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         return
       }
 
-      if (activePointerIdRef.current !== null) return
+      if (
+        panPointerIdRef.current === null &&
+        activePointerIdRef.current === null &&
+        (event.button === 1 || (event.button === 0 && spacePressedRef.current))
+      ) {
+        event.preventDefault()
+        event.currentTarget.setPointerCapture(event.pointerId)
+        panPointerIdRef.current = event.pointerId
+        panLastPointRef.current = { x: event.clientX, y: event.clientY }
+        viewportRef.current?.classList.add(styles.panning)
+        return
+      }
+
+      if (event.button !== 0) return
+      if (activePointerIdRef.current !== null || panPointerIdRef.current !== null) return
       event.currentTarget.setPointerCapture(event.pointerId)
       activePointerIdRef.current = event.pointerId
 
@@ -266,6 +359,19 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         return
       }
 
+      if (panPointerIdRef.current === event.pointerId && panLastPointRef.current) {
+        const dx = event.clientX - panLastPointRef.current.x
+        const dy = event.clientY - panLastPointRef.current.y
+        const { view } = useDrawingStore.getState()
+        useDrawingStore.getState().setView({
+          ...view,
+          x: view.x + dx,
+          y: view.y + dy,
+        })
+        panLastPointRef.current = { x: event.clientX, y: event.clientY }
+        return
+      }
+
       if (activePointerIdRef.current !== event.pointerId || !currentStrokeRef.current) return
 
       const native = event.nativeEvent
@@ -287,6 +393,13 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         return
       }
 
+      if (panPointerIdRef.current === event.pointerId) {
+        panPointerIdRef.current = null
+        panLastPointRef.current = null
+        viewportRef.current?.classList.remove(styles.panning)
+        return
+      }
+
       if (activePointerIdRef.current !== event.pointerId) return
       activePointerIdRef.current = null
       committedCanvasRef.current?.classList.remove(styles.hidden)
@@ -303,6 +416,10 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     useImperativeHandle(
       ref,
       () => ({
+        zoomIn: () => zoomToScale(useDrawingStore.getState().view.scale * 1.25),
+        zoomOut: () => zoomToScale(useDrawingStore.getState().view.scale / 1.25),
+        resetZoom,
+        fitToViewport,
         exportPng: () => {
           const committed = committedCanvasRef.current
           if (!committed) return

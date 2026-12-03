@@ -1,0 +1,121 @@
+.panel {
+  position: absolute;
+  z-index: 10;
+  display: flex;
+  background: var(--ave-surface-overlay);
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-md);
+  box-shadow: var(--ave-shadow-panel);
+  user-select: none;
+  transition: opacity 0.15s ease;
+}
+
+.vertical {
+  flex-direction: column;
+}
+
+.horizontal {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--ave-space-1);
+  padding: var(--ave-space-1) var(--ave-space-2);
+}
+
+.bottomCenter {
+  left: 50%;
+  bottom: var(--ave-space-4);
+  transform: translateX(-50%);
+}
+
+.normal {
+  opacity: 1;
+}
+
+.small {
+  opacity: 0.3;
+}
+
+.small.dimmed {
+  opacity: 0.2;
+}
+
+.small:hover,
+.small:focus-within {
+  opacity: 1;
+}
+
+.vertical .header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ave-space-2);
+  min-height: 26px;
+  padding: 0 var(--ave-space-2);
+  background: var(--ave-surface);
+  border-bottom: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-md) var(--ave-radius-md) 0 0;
+  cursor: grab;
+}
+
+.vertical.small .header {
+  justify-content: center;
+  padding: 0 var(--ave-space-1);
+}
+
+.horizontal .header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ave-space-1);
+  color: var(--ave-text-muted);
+  cursor: grab;
+}
+
+.header:active {
+  cursor: grabbing;
+}
+
+.title {
+  font-size: var(--ave-font-size-sm);
+  font-weight: 500;
+  color: var(--ave-text);
+}
+
+.grip {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ave-text-muted);
+}
+
+.cycleButton {
+  composes: focusRing from '../../styles/global.module.css';
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--ave-radius-sm);
+  background: transparent;
+  color: var(--ave-text-muted);
+  cursor: pointer;
+}
+
+.cycleButton:hover {
+  background: var(--ave-surface-sunken);
+  color: var(--ave-text);
+}
+
+.vertical .body {
+  padding: var(--ave-space-2);
+}
+
+.vertical.small .body {
+  padding: var(--ave-space-1);
+}
+
+.horizontal .body {
+  display: flex;
+  align-items: center;
+}

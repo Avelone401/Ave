@@ -1,0 +1,58 @@
+.strip {
+  display: flex;
+  align-items: center;
+  gap: var(--ave-space-1);
+}
+
+.actionButton,
+.compactButton {
+  composes: focusRing from '../../styles/global.module.css';
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ave-space-1);
+  border: 1px solid transparent;
+  border-radius: var(--ave-radius-sm);
+  background: transparent;
+  color: var(--ave-text);
+  cursor: pointer;
+}
+
+.actionButton {
+  min-height: 28px;
+  padding: 0 var(--ave-space-2);
+  font-size: var(--ave-font-size-sm);
+  white-space: nowrap;
+}
+
+.compactButton {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
+.actionButton:hover:not(:disabled),
+.compactButton:hover:not(:disabled) {
+  background: var(--ave-surface);
+  border-color: var(--ave-border-subtle);
+}
+
+.actionButton:disabled,
+.compactButton:disabled {
+  color: var(--ave-text-disabled);
+  cursor: default;
+}
+
+.selected,
+.selected:hover:not(:disabled) {
+  background: var(--ave-accent);
+  border-color: var(--ave-accent);
+  color: var(--ave-accent-text);
+}
+
+.separator {
+  width: 1px;
+  height: 18px;
+  margin: 0 var(--ave-space-1);
+  background: var(--ave-border-subtle);
+}

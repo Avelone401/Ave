@@ -1,0 +1,102 @@
+.menuBar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+}
+
+.menuGroup {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.trigger {
+  composes: focusRing from '../../styles/global.module.css';
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 var(--ave-space-2);
+  border: none;
+  border-radius: var(--ave-radius-sm);
+  background: transparent;
+  font-size: var(--ave-font-size-sm);
+  color: var(--ave-text);
+  cursor: pointer;
+}
+
+.trigger:hover,
+.triggerOpen {
+  background: var(--ave-surface-sunken);
+}
+
+.dropdown {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  padding: var(--ave-space-1);
+  background: var(--ave-surface-overlay);
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-md);
+  box-shadow: var(--ave-shadow-panel);
+}
+
+.menuItem {
+  composes: focusRing from '../../styles/global.module.css';
+  display: flex;
+  align-items: center;
+  gap: var(--ave-space-2);
+  width: 100%;
+  min-height: 26px;
+  padding: 0 var(--ave-space-2);
+  border: none;
+  border-radius: var(--ave-radius-sm);
+  background: transparent;
+  color: var(--ave-text);
+  font-size: var(--ave-font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.menuItem:hover:not(:disabled) {
+  background: var(--ave-accent);
+  color: var(--ave-accent-text);
+}
+
+.menuItem:disabled {
+  color: var(--ave-text-disabled);
+  cursor: default;
+}
+
+.checkSlot {
+  width: 14px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.itemLabel {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.itemShortcut {
+  margin-left: var(--ave-space-4);
+  font-size: var(--ave-font-size-sm);
+  color: var(--ave-text-muted);
+  white-space: nowrap;
+}
+
+.menuItem:hover:not(:disabled) .itemShortcut {
+  color: var(--ave-accent-text);
+}
+
+.divider {
+  height: 1px;
+  margin: var(--ave-space-1) var(--ave-space-2);
+  background: var(--ave-border-subtle);
+}

@@ -7,6 +7,14 @@
   background: var(--ave-bg);
 }
 
+.workspace {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .canvasArea {
   flex: 1;
   min-height: 0;

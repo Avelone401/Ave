@@ -1,0 +1,120 @@
+import type { RefObject } from 'react'
+import { MAX_BRUSH_SIZE, MIN_BRUSH_SIZE } from '@/domain'
+import { useDrawingStore } from '@/state'
+import { FloatingPanel } from './FloatingPanel'
+import styles from './ToolPanel.module.css'
+
+type ToolPanelProps = {
+  containerRef: RefObject<HTMLDivElement | null>
+}
+
+function BrushIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M11.8 2.2L13.8 4.2L6.2 11.8L3.4 12.6L4.2 9.8L11.8 2.2Z"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+function EraserIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M6.5 3.5L12.5 9.5L8.8 13.2H4.2L2.5 11.5L6.5 3.5Z"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+      <path d="M5.2 6.8L9.7 11.3" stroke="currentColor" strokeWidth="1.2" />
+    </svg>
+  )
+}
+
+/** Left floating tool panel with brush/eraser selection and size slider. */
+export function ToolPanel({ containerRef }: ToolPanelProps) {
+  const tool = useDrawingStore((state) => state.tool)
+  const setTool = useDrawingStore((state) => state.setTool)
+  const activeSize = useDrawingStore((state) =>
+    state.tool === 'brush' ? state.brushConfig.size : state.eraserConfig.size,
+  )
+  const setToolSize = useDrawingStore((state) => state.setToolSize)
+
+  const compactTools = (
+    <div className={styles.compactStack}>
+      <button
+        type="button"
+        className={`${styles.iconButton} ${tool === 'brush' ? styles.selected : ''}`}
+        onClick={() => setTool('brush')}
+        aria-label="Fırça (B)"
+        title="Fırça (B)"
+      >
+        <BrushIcon />
+      </button>
+      <button
+        type="button"
+        className={`${styles.iconButton} ${tool === 'eraser' ? styles.selected : ''}`}
+        onClick={() => setTool('eraser')}
+        aria-label="Silgi (E)"
+        title="Silgi (E)"
+      >
+        <EraserIcon />
+      </button>
+    </div>
+  )
+
+  return (
+    <FloatingPanel
+      id="tools"
+      title="Araçlar"
+      containerRef={containerRef}
+      defaultAnchor="top-left"
+      smallContent={compactTools}
+    >
+      <div className={styles.normalStack}>
+        <button
+          type="button"
+          className={`${styles.toolButton} ${tool === 'brush' ? styles.selected : ''}`}
+          onClick={() => setTool('brush')}
+          title="Fırça (B)"
+        >
+          <BrushIcon />
+          <span>Fırça</span>
+        </button>
+
+        <button
+          type="button"
+          className={`${styles.toolButton} ${tool === 'eraser' ? styles.selected : ''}`}
+          onClick={() => setTool('eraser')}
+          title="Silgi (E)"
+        >
+          <EraserIcon />
+          <span>Silgi</span>
+        </button>
+
+        <div className={styles.divider} aria-hidden="true" />
+
+        <div className={styles.sizeSection}>
+          <div className={styles.sizeHeader}>
+            <span className={styles.sizeLabel}>Boyut</span>
+            <span className={styles.sizeValue}>{activeSize}</span>
+          </div>
+          <input
+            type="range"
+            className={styles.sizeSlider}
+            min={MIN_BRUSH_SIZE}
+            max={MAX_BRUSH_SIZE}
+            step={1}
+            value={activeSize}
+            aria-label={tool === 'brush' ? 'Fırça boyutu' : 'Silgi boyutu'}
+            onChange={(event) => setToolSize(Number(event.target.value))}
+          />
+        </div>
+      </div>
+    </FloatingPanel>
+  )
+}
