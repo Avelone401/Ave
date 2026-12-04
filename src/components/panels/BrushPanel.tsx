@@ -101,11 +101,15 @@ export function BrushPanel({ containerRef }: BrushPanelProps) {
   const setToolOpacity = useDrawingStore((state) => state.setToolOpacity)
   const setToolSoftness = useDrawingStore((state) => state.setToolSoftness)
   const setToolPressureEnabled = useDrawingStore((state) => state.setToolPressureEnabled)
+  const setToolStabilizer = useDrawingStore((state) => state.setToolStabilizer)
+  const setToolPigmentMix = useDrawingStore((state) => state.setToolPigmentMix)
 
   const activeConfig = tool === 'eraser' ? eraserConfig : brushConfig
   const opacityPercent = Math.round(activeConfig.opacity * 100)
   const softnessPercent = Math.round(activeConfig.softness * 100)
+  const stabilizerPercent = Math.round((activeConfig.stabilizer ?? 0) * 100)
   const pressureEnabled = activeConfig.pressureEnabled !== false
+  const pigmentMixEnabled = activeConfig.pigmentMix === true
 
   const smallContent = (
     <div className={styles.compactStack}>
@@ -198,6 +202,26 @@ export function BrushPanel({ containerRef }: BrushPanelProps) {
                 />
               </label>
 
+              <label className={styles.sliderRow}>
+                <span className={styles.sliderHeader}>
+                  <span>Stabilizer</span>
+                  <span className={styles.sliderValue}>%{stabilizerPercent}</span>
+                </span>
+                <input
+                  type="range"
+                  className={styles.slider}
+                  data-testid="brush-stabilizer-slider"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={stabilizerPercent}
+                  aria-label="Fırça dengeleyici"
+                  onChange={(event) =>
+                    setToolStabilizer(Number(event.target.value) / 100)
+                  }
+                />
+              </label>
+
               <div className={styles.pressureRow}>
                 <span className={styles.pressureLabel}>Basınç</span>
                 <button
@@ -209,6 +233,22 @@ export function BrushPanel({ containerRef }: BrushPanelProps) {
                   {pressureEnabled ? 'Açık' : 'Kapalı'}
                 </button>
               </div>
+
+              {tool === 'brush' && (
+                <div className={styles.pressureRow}>
+                  <span className={styles.pressureLabel}>Pigment Karışımı</span>
+                  <button
+                    type="button"
+                    data-testid="brush-pigment-toggle"
+                    className={`${styles.toggleButton} ${pigmentMixEnabled ? styles.selected : ''}`}
+                    aria-pressed={pigmentMixEnabled}
+                    title="Doğal boya pigmenti gibi karıştır (Sarı + Mavi = Yeşil)"
+                    onClick={() => setToolPigmentMix(!pigmentMixEnabled)}
+                  >
+                    {pigmentMixEnabled ? 'Açık' : 'Kapalı'}
+                  </button>
+                </div>
+              )}
             </div>
           </>
         )}

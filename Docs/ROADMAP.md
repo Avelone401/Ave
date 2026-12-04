@@ -167,8 +167,8 @@ Yani **gerçekten çizim yapabileceğin bir program.**
 |---|---|---|
 | **v1.1** | Tamamlandı | Yeni Belge preset vurgusu koruması, küçültülen panelleri çift tıkla / `+` ile büyütme, tüm kaydırıcılarda global tekerlek (scroll) kontrolü |
 | **v1.2** | Tamamlandı | Efekt Stüdyosu düzeni ve G'MIC kategori sıkışması düzeltmesi, sürüklenebilir pencere/bölme boyutlandırma, kalıcı **Favoriler** (`★`) ve **Son Kullanılan Efektler** |
-| **v1.3** | Aktif | **Pencereli Kullanım & Responsive Arayüz Optimizasyonu**: `TitleBar`/`MenuBar` çakışma giderimi, `900×600` pencerede otomatik panel hizalama ve kaydırma, kompakt `Hızlı Menü` ve dar pencere `Efekt Stüdyosu` / `Yeni Belge` uyumu |
-| **v1.4** | Planlı | **Fırça Motoru v2**: Düşük opaklık kalitesi (tek darbe offscreen tampon + float32 dithering), Fırça Stabilizer (`perfect-freehand` / Lazy Mouse), gerçek pigment karıştırma (`mixbox`) |
+| **v1.3** | Tamamlandı | **Pencereli Kullanım & Responsive Arayüz Optimizasyonu**: `TitleBar`/`MenuBar` çakışma giderimi, `900×600` pencerede otomatik panel hizalama ve kaydırma, kompakt `Hızlı Menü` ve dar pencere `Efekt Stüdyosu` / `Yeni Belge` uyumu |
+| **v1.4** | Aktif | **Fırça Motoru v2**: Düşük opaklık kalitesi (tek darbe offscreen tampon + float32 dithering), Fırça Stabilizer (`smoothStrokePoints`), Kubelka-Munk gerçek pigment karıştırma |
 | **v1.5** | Planlı | **Akıllı Seçim v2**: Renk tonu (`Hue/Chroma`) ve `OKLab` modları, düşük kalite/JPEG kenar ayrımı, Halo / Saçak Temizleyici (`Defringe`), isteğe bağlı AI `RMBG / U²-Net` (`ort`) |
 | **v1.6** | Planlı | **Katman İzolasyonu ve Vektör**: Affinity tarzı `Alt+Tık` / `İzole Et` ayrı sekme düzenleme modu, Alfa Kilidi & Kırpma Maskesi, Rust `vtracer` ile SVG vektör dışa aktarma |
 | **v1.7** | Planlı | **Yerleşik & AI Upscale**: Çevrimdışı `2x / 3x / 4x` büyütme (İllüstrasyon/Lanczos-3, Fotoğraf/Bicubic, Piksel/Scale2x) + isteğe bağlı GPU AI `real-esrgan / waifu2x` eklentisi |

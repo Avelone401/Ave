@@ -23,6 +23,8 @@ export interface BrushConfig {
   opacity: number // 0.01..1
   softness: number // 0..1
   pressureEnabled?: boolean
+  stabilizer?: number // 0..1
+  pigmentMix?: boolean
   color: string // '#000000' default
 }
 
@@ -160,6 +162,8 @@ export const DEFAULT_BRUSH_PRESETS: readonly BrushPreset[] = [
       opacity: 1,
       softness: 0.12,
       pressureEnabled: true,
+      stabilizer: 0,
+      pigmentMix: false,
       color: '#000000',
     },
   },
@@ -172,6 +176,8 @@ export const DEFAULT_BRUSH_PRESETS: readonly BrushPreset[] = [
       opacity: 1,
       softness: 0,
       pressureEnabled: true,
+      stabilizer: 0,
+      pigmentMix: false,
       color: '#000000',
     },
   },
@@ -184,6 +190,8 @@ export const DEFAULT_BRUSH_PRESETS: readonly BrushPreset[] = [
       opacity: 0.72,
       softness: 0.25,
       pressureEnabled: true,
+      stabilizer: 0,
+      pigmentMix: false,
       color: '#000000',
     },
   },
@@ -196,6 +204,8 @@ export const DEFAULT_BRUSH_PRESETS: readonly BrushPreset[] = [
       opacity: 1,
       softness: 0.02,
       pressureEnabled: true,
+      stabilizer: 0.25,
+      pigmentMix: false,
       color: '#000000',
     },
   },
@@ -208,6 +218,8 @@ export const DEFAULT_BRUSH_PRESETS: readonly BrushPreset[] = [
       opacity: 0.6,
       softness: 0.06,
       pressureEnabled: false,
+      stabilizer: 0,
+      pigmentMix: false,
       color: '#000000',
     },
   },
@@ -220,6 +232,8 @@ export const DEFAULT_BRUSH_PRESETS: readonly BrushPreset[] = [
       opacity: 0.24,
       softness: 0.88,
       pressureEnabled: true,
+      stabilizer: 0,
+      pigmentMix: false,
       color: '#000000',
     },
   },
@@ -232,6 +246,8 @@ export const DEFAULT_BRUSH_PRESETS: readonly BrushPreset[] = [
       opacity: 1,
       softness: 0,
       pressureEnabled: false,
+      stabilizer: 0,
+      pigmentMix: false,
       color: '#000000',
     },
   },

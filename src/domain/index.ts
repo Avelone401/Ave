@@ -96,6 +96,8 @@ export {
   stepBrushSize,
   computeBrushDiameter,
 } from './stroke'
+export { smoothStrokePoints } from './strokeSmoothing'
+export { mixPigmentRgb, blendPigmentPixel } from './pigmentMix'
 export type { ViewTransform } from './view'
 export type { HsvColor, Point2D, TriangleVertices } from './color'
 export {

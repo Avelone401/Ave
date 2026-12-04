@@ -159,6 +159,8 @@ type DrawingActions = {
   setToolOpacity: (opacity: number) => void
   setToolSoftness: (softness: number) => void
   setToolPressureEnabled: (enabled: boolean) => void
+  setToolStabilizer: (stabilizer: number) => void
+  setToolPigmentMix: (enabled: boolean) => void
   setFillTolerance: (tolerance: number) => void
   setWandTolerance: (tolerance: number) => void
   setWandContiguous: (contiguous: boolean) => void
@@ -288,6 +290,20 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
     set((state) => {
       if (state.tool !== 'brush' && state.tool !== 'eraser') return state
       return updateActiveBrushOrEraser(state, { pressureEnabled: Boolean(enabled) })
+    }),
+
+  setToolStabilizer: (stabilizer) =>
+    set((state) => {
+      if (!Number.isFinite(stabilizer) || (state.tool !== 'brush' && state.tool !== 'eraser')) {
+        return state
+      }
+      return updateActiveBrushOrEraser(state, { stabilizer: clamp(stabilizer, 0, 1) })
+    }),
+
+  setToolPigmentMix: (enabled) =>
+    set((state) => {
+      if (state.tool !== 'brush') return state
+      return updateActiveBrushOrEraser(state, { pigmentMix: Boolean(enabled) })
     }),
 
   setFillTolerance: (tolerance) =>
