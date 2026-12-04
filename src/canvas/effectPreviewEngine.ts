@@ -96,7 +96,12 @@ function downscaleSelectionMask(
 function toLocalParams(values: EffectParamValues): LocalParamMap {
   const out: LocalParamMap = {}
   for (const [k, v] of Object.entries(values)) {
-    if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') {
+    if (
+      typeof v === 'number' ||
+      typeof v === 'boolean' ||
+      typeof v === 'string' ||
+      (typeof v === 'object' && v !== null && 'x' in v && 'y' in v)
+    ) {
       out[k] = v
     }
   }

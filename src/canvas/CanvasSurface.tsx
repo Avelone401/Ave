@@ -155,7 +155,7 @@ export type CanvasSurfaceHandle = {
   separateSelectionToNewLayer: () => void
   copySelectionToNewLayer: () => void
   captureThumbnailDataUrl: (maxSize?: number) => string | null
-  captureEffectTarget: () => CapturedEffectTarget | null
+  captureEffectTarget: (layerId?: string) => CapturedEffectTarget | null
   setEffectPreview: (
     preview: {
       layerId: string
@@ -1699,24 +1699,26 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           temp.height = 0
           return dataUrl
         },
-        captureEffectTarget: () => {
+        captureEffectTarget: (layerId?: string) => {
           commitPendingSelectionTransform()
           rebuildLayerBuffersAndComposite()
           const state = useDrawingStore.getState()
-          const activeLayer = state.layers.find((l) => l.id === state.activeLayerId)
-          if (!activeLayer) return null
+          const targetLayer =
+            (layerId ? state.layers.find((l) => l.id === layerId) : undefined) ??
+            state.layers.find((l) => l.id === state.activeLayerId)
+          if (!targetLayer) return null
           const w = state.documentWidth
           const h = state.documentHeight
-          const pixels = sampleLogicalPixels(false, activeLayer.id, w, h)
+          const pixels = sampleLogicalPixels(false, targetLayer.id, w, h)
           const sel = state.selection
           let selectionMask: SelectionMask | null = null
-          if (sel && sel.layerId === activeLayer.id) {
+          if (sel && sel.layerId === targetLayer.id) {
             selectionMask = sel.mask ?? polygonToMask(sel.polygon, sel.bounds, w, h)
           }
           return {
-            layerId: activeLayer.id,
-            layerName: activeLayer.name,
-            locked: activeLayer.locked,
+            layerId: targetLayer.id,
+            layerName: targetLayer.name,
+            locked: targetLayer.locked,
             width: w,
             height: h,
             pixels,

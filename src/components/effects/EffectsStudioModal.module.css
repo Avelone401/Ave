@@ -12,8 +12,8 @@
 .modal {
   display: flex;
   flex-direction: column;
-  width: min(94vw, 960px);
-  height: min(88vh, 660px);
+  width: min(95vw, 1080px);
+  height: min(90vh, 720px);
   background: var(--ave-surface-overlay);
   border: 1px solid var(--ave-border-strong);
   border-radius: var(--ave-radius-lg);
@@ -22,6 +22,7 @@
   color: var(--ave-text);
   font-family: var(--ave-font);
   font-size: var(--ave-font-size);
+  user-select: none;
 }
 
 .header {
@@ -78,9 +79,112 @@
   border-color: var(--ave-border);
 }
 
+.layerBar {
+  display: flex;
+  align-items: center;
+  gap: var(--ave-space-2);
+  padding: 5px var(--ave-space-3);
+  background: var(--ave-surface-raised);
+  border-bottom: 1px solid var(--ave-border);
+  flex-shrink: 0;
+  min-height: 36px;
+}
+
+.layerBarLabel {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ave-text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.layerPillScroll {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-bottom: 1px;
+}
+
+.layerPill {
+  composes: focusRing from '../../styles/global.module.css';
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 2px 8px 2px 3px;
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-overlay);
+  color: var(--ave-text);
+  font-family: var(--ave-font);
+  font-size: 11px;
+  cursor: var(--ave-cursor-pointer);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.layerPill:hover {
+  border-color: var(--ave-border-strong);
+  background: var(--ave-surface);
+}
+
+.layerPillActive {
+  background: var(--ave-accent);
+  border-color: var(--ave-accent);
+  color: var(--ave-accent-text);
+}
+
+.layerPillActive:hover {
+  background: var(--ave-accent);
+  border-color: var(--ave-accent);
+}
+
+.layerThumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 2px;
+  border: 1px solid var(--ave-border);
+  object-fit: contain;
+  background-color: var(--ave-surface-overlay);
+  background-image:
+    linear-gradient(45deg, var(--ave-surface) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--ave-surface) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--ave-surface) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--ave-surface) 75%);
+  background-size: 8px 8px;
+  background-position:
+    0 0,
+    0 4px,
+    4px -4px,
+    -4px 0;
+  flex-shrink: 0;
+}
+
+.layerPillName {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.layerFlag {
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--ave-surface-sunken);
+  color: var(--ave-text-muted);
+}
+
+.layerPillActive .layerFlag {
+  background: rgb(255 255 255 / 20%);
+  color: var(--ave-accent-text);
+}
+
 .workspace {
   display: grid;
-  grid-template-columns: 236px 1fr 252px;
+  grid-template-columns: 256px 1fr 252px;
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
@@ -116,16 +220,26 @@
   color: var(--ave-text);
   font-family: var(--ave-font);
   font-size: var(--ave-font-size-sm);
+  user-select: text;
 }
 
 .categoryList {
   display: flex;
   flex-wrap: wrap;
   gap: 3px;
-  max-height: 118px;
+  max-height: 112px;
   overflow-y: auto;
   padding: var(--ave-space-1) var(--ave-space-2);
   border-bottom: 1px solid var(--ave-border-subtle);
+}
+
+.bankList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: var(--ave-space-1) var(--ave-space-2);
+  border-bottom: 1px solid var(--ave-border);
+  background: var(--ave-surface-raised);
 }
 
 .catChip {
@@ -272,17 +386,67 @@
   white-space: nowrap;
 }
 
+.zoomGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.zoomBtn {
+  composes: focusRing from '../../styles/global.module.css';
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  color: var(--ave-text);
+  font-size: 13px;
+  line-height: 1;
+  cursor: var(--ave-cursor-pointer);
+}
+
+.zoomBtn:hover {
+  background: var(--ave-surface-overlay);
+}
+
+.zoomSlider {
+  composes: focusRing from '../../styles/global.module.css';
+  width: 78px;
+  accent-color: var(--ave-accent);
+  cursor: var(--ave-cursor-pointer);
+}
+
+.zoomReadout {
+  min-width: 38px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--ave-text);
+  font-variant-numeric: tabular-nums;
+}
+
 .previewViewport {
   flex: 1 1 auto;
   overflow: auto;
   display: flex;
-  align-items: center;
-  justify-content: center;
   padding: var(--ave-space-3);
   position: relative;
 }
 
+.previewViewportPannable {
+  cursor: var(--ave-cursor-grab);
+}
+
+.previewViewportPanning {
+  cursor: var(--ave-cursor-grabbing);
+}
+
 .previewBox {
+  margin: auto;
+  flex-shrink: 0;
   position: relative;
   display: inline-flex;
   box-shadow: var(--ave-shadow-panel);

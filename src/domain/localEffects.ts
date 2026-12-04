@@ -1,4 +1,10 @@
-export type LocalParamMap = Record<string, number | boolean | string>
+import { runAnalogFilmEffect } from './effectBanks/analogFilmBank'
+import { type EffectParamMap } from './effectBanks/helpers'
+import { runIllustrationEffect } from './effectBanks/illustrationBank'
+import { runOpticalWarpEffect } from './effectBanks/opticalWarpBank'
+import { runRetroPixelEffect } from './effectBanks/retroPixelBank'
+
+export type LocalParamMap = EffectParamMap
 
 function clampByte(v: number): number {
   if (v <= 0) return 0
@@ -150,6 +156,19 @@ export function runLocalEffect(
 ): Uint8ClampedArray {
   const totalPixels = width * height
   if (totalPixels <= 0) return new Uint8ClampedArray(pixels)
+
+  if (effectId.startsWith('film:')) {
+    return runAnalogFilmEffect(effectId, pixels, width, height, params)
+  }
+  if (effectId.startsWith('illus:')) {
+    return runIllustrationEffect(effectId, pixels, width, height, params)
+  }
+  if (effectId.startsWith('retro:')) {
+    return runRetroPixelEffect(effectId, pixels, width, height, params)
+  }
+  if (effectId.startsWith('warp:')) {
+    return runOpticalWarpEffect(effectId, pixels, width, height, params)
+  }
 
   switch (effectId) {
     case 'local:gaussian-blur': {

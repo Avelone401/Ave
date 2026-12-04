@@ -7,7 +7,7 @@ import {
   EffectPreviewEngine,
   type CanvasSurfaceHandle,
 } from '@/canvas'
-import { findEffectById, type LastAppliedEffect } from '@/domain'
+import { findEffectById, type EffectBankId, type LastAppliedEffect } from '@/domain'
 import { useHomeStore, useWorkspaceStore } from '@/state'
 import { EffectsStudioModal } from '../effects/EffectsStudioModal'
 import { BrushPanel } from '../panels/BrushPanel'
@@ -34,6 +34,7 @@ export function DrawingView() {
 
   const [effectsOpen, setEffectsOpen] = useState(false)
   const [effectLaunchOpts, setEffectLaunchOpts] = useState<{
+    bankId?: EffectBankId
     effectId?: string
     categoryId?: string
   }>({})
@@ -42,7 +43,7 @@ export function DrawingView() {
   useAutosave(canvasRef)
 
   const handleOpenEffectsStudio = useCallback(
-    (opts?: { effectId?: string; categoryId?: string }) => {
+    (opts?: { bankId?: EffectBankId; effectId?: string; categoryId?: string }) => {
       setEffectLaunchOpts(opts ?? {})
       setEffectsOpen(true)
     },
@@ -156,6 +157,7 @@ export function DrawingView() {
 
       <EffectsStudioModal
         open={effectsOpen}
+        initialBankId={effectLaunchOpts.bankId}
         initialEffectId={effectLaunchOpts.effectId}
         initialCategory={effectLaunchOpts.categoryId}
         canvasRef={canvasRef}

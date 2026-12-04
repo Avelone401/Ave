@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { isIdentityTransform } from '@/domain'
+import { isIdentityTransform, type EffectBankId } from '@/domain'
 import { useDrawingStore, useHomeStore, useWorkspaceStore } from '@/state'
 import type { InfoDialogKind } from './InfoDialog'
 import styles from './MenuBar.module.css'
@@ -22,7 +22,11 @@ export type DrawingMenuActions = {
   onDeleteSelection: () => void
   onInvertSelection: () => void
   onDeselect: () => void
-  onOpenEffectsStudio: (opts?: { effectId?: string; categoryId?: string }) => void
+  onOpenEffectsStudio: (opts?: {
+    bankId?: EffectBankId
+    effectId?: string
+    categoryId?: string
+  }) => void
   onRepeatLastEffect: () => void
   lastEffectLabel: string | null
   onQuickInvert: () => void
@@ -401,8 +405,29 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
         },
         {
           type: 'item',
+          label: 'Film & Renk Bankası...',
+          onSelect: () => actions.onOpenEffectsStudio({ bankId: 'analog-film' }),
+        },
+        {
+          type: 'item',
+          label: 'İllüstrasyon & Çizgi Bankası...',
+          onSelect: () => actions.onOpenEffectsStudio({ bankId: 'illustration' }),
+        },
+        {
+          type: 'item',
+          label: 'Piksel & Retro Bankası...',
+          onSelect: () => actions.onOpenEffectsStudio({ bankId: 'retro-pixel' }),
+        },
+        {
+          type: 'item',
+          label: 'Optik & Bozulma Bankası...',
+          onSelect: () => actions.onOpenEffectsStudio({ bankId: 'optical-warp' }),
+        },
+        {
+          type: 'item',
           label: "Sanatsal Efektler (G'MIC)...",
-          onSelect: () => actions.onOpenEffectsStudio({ categoryId: 'Sanatsal' }),
+          onSelect: () =>
+            actions.onOpenEffectsStudio({ bankId: 'gmic', categoryId: 'Sanatsal' }),
         },
         { type: 'divider' },
         {

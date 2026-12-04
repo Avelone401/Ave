@@ -20,6 +20,9 @@ export type {
 } from './stroke'
 export type {
   EffectEngine,
+  EffectBankId,
+  ConcreteEffectBankId,
+  EffectBankDef,
   EffectParamDef,
   EffectParamValue,
   EffectParamValues,
@@ -28,13 +31,19 @@ export type {
   LastAppliedEffect,
 } from './effects'
 export {
+  ALL_BANK_ID,
+  AVE_CORE_BANK_ID,
+  GMIC_BANK_ID,
   FEATURED_CATEGORY_ID,
   ALL_CATEGORY_ID,
   FEATURED_EFFECTS,
   GMIC_BANK_VERSION,
   GMIC_FILTER_COUNT,
   ALL_EFFECTS,
+  EFFECT_BANKS,
   EFFECT_CATEGORIES,
+  getBankShortLabel,
+  getCategoriesForBank,
   findEffectById,
   getDefaultEffectParams,
   serializeGmicArgs,
@@ -42,6 +51,10 @@ export {
   compositeEffectWithSelection,
   searchEffects,
 } from './effects'
+export { ANALOG_FILM_BANK_ID } from './effectBanks/analogFilmBank'
+export { ILLUSTRATION_BANK_ID } from './effectBanks/illustrationBank'
+export { RETRO_PIXEL_BANK_ID } from './effectBanks/retroPixelBank'
+export { OPTICAL_WARP_BANK_ID } from './effectBanks/opticalWarpBank'
 export type { LocalParamMap } from './localEffects'
 export { runLocalEffect } from './localEffects'
 export type {

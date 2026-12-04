@@ -1,35 +1,52 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import {
-  EffectPreviewEngine,
-  type CanvasSurfaceHandle,
-} from '@/canvas'
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react'
+import { EffectPreviewEngine, type CanvasSurfaceHandle } from '@/canvas'
 import {
+  ALL_BANK_ID,
+  ALL_CATEGORY_ID,
   ALL_EFFECTS,
-  EFFECT_CATEGORIES,
+  EFFECT_BANKS,
   FEATURED_CATEGORY_ID,
   GMIC_BANK_VERSION,
-  GMIC_FILTER_COUNT,
   findEffectById,
+  getBankShortLabel,
+  getCategoriesForBank,
   getDefaultEffectParams,
   searchEffects,
+  type EffectBankId,
   type EffectDefinition,
   type EffectParamDef,
   type EffectParamValues,
   type LastAppliedEffect,
 } from '@/domain'
 import { getGmicEngineStatus } from '@/platform/files'
+import { useDrawingStore } from '@/state'
 import styles from './EffectsStudioModal.module.css'
 
 type ViewMode = 'split' | 'after' | 'before'
-type ZoomMode = 'fit' | '100' | '200'
+
+const MIN_ZOOM = 0.25
+const MAX_ZOOM = 8.0
+const ZOOM_STEP_FACTOR = 1.2
 
 type EffectsStudioModalProps = {
   open: boolean
+  initialBankId?: EffectBankId | null
   initialEffectId?: string | null
   initialCategory?: string | null
   canvasRef: RefObject<CanvasSurfaceHandle | null>
   onClose: () => void
   onApplied: (last: LastAppliedEffect) => void
+}
+
+function clampZoom(z: number): number {
+  return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z))
 }
 
 function makeOffscreenBitmapCanvas(
@@ -47,29 +64,41 @@ function makeOffscreenBitmapCanvas(
   return c
 }
 
-/** Monochrome G'MIC + local effects studio with interactive split-wipe preview engine. */
+/** Monochrome multi-bank Effects Studio with interactive zoom, pan, split-wipe preview, and top layer switcher. */
 export function EffectsStudioModal({
   open,
+  initialBankId,
   initialEffectId,
   initialCategory,
   canvasRef,
   onClose,
   onApplied,
 }: EffectsStudioModalProps) {
+  const layers = useDrawingStore((s) => s.layers)
+  const activeLayerId = useDrawingStore((s) => s.activeLayerId)
+  const layerThumbnails = useDrawingStore((s) => s.layerThumbnails)
+  const setActiveLayer = useDrawingStore((s) => s.setActiveLayer)
+
   const [gmicAvailable, setGmicAvailable] = useState(false)
+  const [selectedLayerId, setSelectedLayerId] = useState<string>('')
+  const [selectedBank, setSelectedBank] = useState<EffectBankId>(ALL_BANK_ID)
   const [selectedCategory, setSelectedCategory] = useState(FEATURED_CATEGORY_ID)
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedEffectId, setSelectedEffectId] = useState('local:gaussian-blur')
   const [paramValues, setParamValues] = useState<EffectParamValues>({})
   const [mix, setMix] = useState(1)
   const [viewMode, setViewMode] = useState<ViewMode>('split')
-  const [zoomMode, setZoomMode] = useState<ZoomMode>('fit')
+  const [zoomFit, setZoomFit] = useState(true)
+  const [zoomFactor, setZoomFactor] = useState(1)
   const [splitPos, setSplitPos] = useState(50)
   const [liveCanvasPreview, setLiveCanvasPreview] = useState(true)
   const [isRendering, setIsRendering] = useState(false)
   const [isApplying, setIsApplying] = useState(false)
   const [renderInfo, setRenderInfo] = useState<string>('')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [spaceDown, setSpaceDown] = useState(false)
+  const [isPanning, setIsPanning] = useState(false)
+  const [engineSession, setEngineSession] = useState(0)
   const [targetMeta, setTargetMeta] = useState<{
     layerId: string
     layerName: string
@@ -88,19 +117,33 @@ export function EffectsStudioModal({
   const abortRef = useRef<AbortController | null>(null)
   const debounceTimerRef = useRef<number | null>(null)
   const requestSeqRef = useRef(0)
+  const panStateRef = useRef<{
+    pointerId: number
+    startX: number
+    startY: number
+    scrollLeft: number
+    scrollTop: number
+  } | null>(null)
   const [renderVersion, setRenderVersion] = useState(0)
-  const [viewportSize, setViewportSize] = useState({ width: 420, height: 420 })
+  const [viewportSize, setViewportSize] = useState({ width: 460, height: 420 })
 
   const activeEffect: EffectDefinition = useMemo(() => {
     return findEffectById(selectedEffectId) ?? ALL_EFFECTS[0]
   }, [selectedEffectId])
 
-  const filteredEffects = useMemo(
-    () => searchEffects(ALL_EFFECTS, searchQuery, selectedCategory),
-    [searchQuery, selectedCategory],
+  const visibleCategories = useMemo(
+    () => getCategoriesForBank(selectedBank),
+    [selectedBank],
   )
 
-  // Track viewport size for crisp Fit zoom scaling
+  const filteredEffects = useMemo(
+    () => searchEffects(ALL_EFFECTS, searchQuery, selectedCategory, selectedBank),
+    [searchQuery, selectedCategory, selectedBank],
+  )
+
+  const orderedLayers = useMemo(() => [...layers].reverse(), [layers])
+
+  // Track preview viewport size for Fit zoom calculation
   useEffect(() => {
     if (!open) return
     const el = previewViewportRef.current
@@ -120,13 +163,69 @@ export function EffectsStudioModal({
     return () => obs.disconnect()
   }, [open])
 
-  // Initialize studio target & preview engine on open; clean up on close
+  // Initialize studio selections when opening
   useEffect(() => {
     if (!open) return
 
-    const captured = canvasRef.current?.captureEffectTarget() ?? null
+    const storeLayerId = useDrawingStore.getState().activeLayerId
+    setSelectedLayerId(storeLayerId)
+
+    const requestedEffect = initialEffectId ? findEffectById(initialEffectId) : undefined
+    let initBank: EffectBankId = initialBankId ?? ALL_BANK_ID
+    let initCat: string = initialCategory ?? FEATURED_CATEGORY_ID
+    let picked: EffectDefinition = requestedEffect ?? ALL_EFFECTS[0]
+
+    if (requestedEffect) {
+      initBank = initialBankId ?? requestedEffect.bankId
+      initCat = initialCategory ?? requestedEffect.categoryId
+    } else if (initialBankId) {
+      initBank = initialBankId
+      const cats = getCategoriesForBank(initBank)
+      initCat = initialCategory ?? cats[0]?.id ?? ALL_CATEGORY_ID
+      picked = searchEffects(ALL_EFFECTS, '', initCat, initBank)[0] ?? ALL_EFFECTS[0]
+    } else if (initialCategory) {
+      initBank = ALL_BANK_ID
+      initCat = initialCategory
+      picked = ALL_EFFECTS.find((e) => e.categoryId === initCat) ?? ALL_EFFECTS[0]
+    }
+
+    setSelectedBank(initBank)
+    setSelectedCategory(initCat)
+    setSearchQuery('')
+    setSelectedEffectId(picked.id)
+    setParamValues(getDefaultEffectParams(picked))
+    setMix(1)
+    setViewMode('split')
+    setSplitPos(50)
+    setZoomFit(true)
+    setZoomFactor(1)
+
+    let cancelled = false
+    void getGmicEngineStatus().then((status) => {
+      if (!cancelled) setGmicAvailable(status.available)
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [open, initialBankId, initialEffectId, initialCategory])
+
+  // Keep selectedLayerId valid if layers change externally
+  useEffect(() => {
+    if (!open) return
+    if (!selectedLayerId || !layers.some((l) => l.id === selectedLayerId)) {
+      setSelectedLayerId(activeLayerId)
+    }
+  }, [open, layers, activeLayerId, selectedLayerId])
+
+  // Capture pixels & build EffectPreviewEngine whenever open or selectedLayerId changes
+  useEffect(() => {
+    if (!open || !selectedLayerId) return
+
+    const captured = canvasRef.current?.captureEffectTarget(selectedLayerId) ?? null
     if (!captured) {
-      setErrorMessage('Etkin katman okunamadı.')
+      setErrorMessage('Hedef katman okunamadı.')
+      setTargetMeta(null)
       return
     }
 
@@ -151,30 +250,14 @@ export function EffectsStudioModal({
       proxyWidth: engine.proxyWidth,
       proxyHeight: engine.proxyHeight,
     })
-
-    const initialCat = initialCategory || FEATURED_CATEGORY_ID
-    setSelectedCategory(initialCat)
-    setSearchQuery('')
-    const requestedEffect = initialEffectId ? findEffectById(initialEffectId) : undefined
-    const fallbackInCat =
-      ALL_EFFECTS.find((e) => e.categoryId === initialCat) ?? ALL_EFFECTS[0]
-    const picked = requestedEffect ?? fallbackInCat
-    setSelectedEffectId(picked.id)
-    setParamValues(getDefaultEffectParams(picked))
-    setMix(1)
     setErrorMessage(
-      captured.locked ? 'Aktif katman kilitli — uygulamak için katman kilidini açın.' : null,
+      captured.locked ? 'Hedef katman kilitli — uygulamak için katman kilidini açın.' : null,
     )
+    setEngineSession((n) => n + 1)
     setRenderVersion((v) => v + 1)
-
-    let cancelled = false
-    void getGmicEngineStatus().then((status) => {
-      if (!cancelled) setGmicAvailable(status.available)
-    })
 
     const canvasHandle = canvasRef.current
     return () => {
-      cancelled = true
       if (debounceTimerRef.current !== null) {
         window.clearTimeout(debounceTimerRef.current)
         debounceTimerRef.current = null
@@ -195,19 +278,49 @@ export function EffectsStudioModal({
       }
       canvasHandle?.setEffectPreview(null)
     }
-  }, [open, initialEffectId, initialCategory, canvasRef])
+  }, [open, selectedLayerId, canvasRef])
+
+  // Switch bank cleanly and ensure an effect inside that bank is active
+  const handleSelectBank = useCallback(
+    (bankId: EffectBankId) => {
+      setSelectedBank(bankId)
+      const cats = getCategoriesForBank(bankId)
+      const nextCat =
+        bankId === ALL_BANK_ID ? FEATURED_CATEGORY_ID : (cats[0]?.id ?? ALL_CATEGORY_ID)
+      setSelectedCategory(nextCat)
+      if (bankId !== ALL_BANK_ID && activeEffect.bankId !== bankId) {
+        const firstInBank = searchEffects(ALL_EFFECTS, '', nextCat, bankId)[0]
+        if (firstInBank) {
+          setSelectedEffectId(firstInBank.id)
+          setParamValues(getDefaultEffectParams(firstInBank))
+          setMix(1)
+        }
+      }
+    },
+    [activeEffect.bankId],
+  )
 
   // Select a new effect from the catalog
   const handleSelectEffect = useCallback((effect: EffectDefinition) => {
     setSelectedEffectId(effect.id)
     setParamValues(getDefaultEffectParams(effect))
     setMix(1)
-    setErrorMessage(null)
+    setErrorMessage((prev) => (engineRef.current?.target.locked ? prev : null))
   }, [])
+
+  // Switch target layer from top bar
+  const handleSelectTargetLayer = useCallback(
+    (layerId: string) => {
+      if (layerId === selectedLayerId) return
+      setSelectedLayerId(layerId)
+      setActiveLayer(layerId)
+    },
+    [selectedLayerId, setActiveLayer],
+  )
 
   // Run preview calculation (immediate for local / cached; 80ms debounced for G'MIC)
   useEffect(() => {
-    if (!open || !engineRef.current) return
+    if (!open || engineSession === 0 || !engineRef.current) return
     const engine = engineRef.current
 
     if (debounceTimerRef.current !== null) {
@@ -241,14 +354,14 @@ export function EffectsStudioModal({
             )
           }
         }
+        const tag =
+          res.engineUsed === 'gmic' ? "G'MIC" : getBankShortLabel(activeEffect.bankId)
         setRenderInfo(
           res.fromCache
             ? `${res.durationMs.toFixed(0)} ms · Önbellek`
-            : `${Math.round(res.durationMs)} ms · ${res.engineUsed === 'gmic' ? "G'MIC" : 'Anlık'}`,
+            : `${Math.round(res.durationMs)} ms · ${tag}`,
         )
-        setErrorMessage((prev) =>
-          engine.target.locked ? prev : null,
-        )
+        setErrorMessage((prev) => (engine.target.locked ? prev : null))
         setRenderVersion((v) => v + 1)
 
         if (liveCanvasPreview) {
@@ -295,6 +408,7 @@ export function EffectsStudioModal({
     }
   }, [
     open,
+    engineSession,
     activeEffect,
     paramValues,
     mix,
@@ -344,7 +458,56 @@ export function EffectsStudioModal({
     ctx.clip()
     ctx.drawImage(after, 0, 0)
     ctx.restore()
-  }, [renderVersion, viewMode, splitPos])
+  }, [renderVersion, viewMode, splitPos, engineSession])
+
+  const proxyW = targetMeta?.proxyWidth ?? 512
+  const proxyH = targetMeta?.proxyHeight ?? 512
+  const fitScale = Math.min(viewportSize.width / proxyW, viewportSize.height / proxyH)
+  const effectiveScale = zoomFit ? fitScale : zoomFactor
+  const displayW = Math.max(48, Math.round(proxyW * effectiveScale))
+  const displayH = Math.max(48, Math.round(proxyH * effectiveScale))
+  const overflowsViewport =
+    displayW > viewportSize.width + 4 || displayH > viewportSize.height + 4
+
+  const applyZoomFactor = useCallback(
+    (nextScaleRaw: number, clientX?: number, clientY?: number) => {
+      const nextScale = clampZoom(nextScaleRaw)
+      const vp = previewViewportRef.current
+      if (!vp || clientX === undefined || clientY === undefined) {
+        setZoomFit(false)
+        setZoomFactor(nextScale)
+        return
+      }
+      const prevScale = Math.max(0.05, effectiveScale)
+      const vpRect = vp.getBoundingClientRect()
+      const anchorX = vp.scrollLeft + (clientX - vpRect.left)
+      const anchorY = vp.scrollTop + (clientY - vpRect.top)
+      const ratio = nextScale / prevScale
+      setZoomFit(false)
+      setZoomFactor(nextScale)
+      window.requestAnimationFrame(() => {
+        const curVp = previewViewportRef.current
+        if (!curVp) return
+        curVp.scrollLeft = Math.max(0, anchorX * ratio - (clientX - vpRect.left))
+        curVp.scrollTop = Math.max(0, anchorY * ratio - (clientY - vpRect.top))
+      })
+    },
+    [effectiveScale],
+  )
+
+  // Non-passive wheel listener on preview viewport so zoom never logs passive preventDefault warnings
+  useEffect(() => {
+    if (!open) return
+    const vp = previewViewportRef.current
+    if (!vp) return
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault()
+      const factor = event.deltaY < 0 ? 1.15 : 1 / 1.15
+      applyZoomFactor(effectiveScale * factor, event.clientX, event.clientY)
+    }
+    vp.addEventListener('wheel', onWheel, { passive: false })
+    return () => vp.removeEventListener('wheel', onWheel)
+  }, [open, applyZoomFactor, effectiveScale])
 
   const handleResetParams = useCallback(() => {
     setParamValues(getDefaultEffectParams(activeEffect))
@@ -381,9 +544,15 @@ export function EffectsStudioModal({
     }
   }, [activeEffect, paramValues, mix, targetMeta, isApplying, canvasRef, onApplied, onClose])
 
-  // Escape & Enter shortcuts inside modal
+  // Keyboard shortcuts inside modal (Escape, Enter, +, -, 0, 1, Space pan)
   useEffect(() => {
     if (!open) return
+    function isTypingTarget(t: HTMLElement | null): boolean {
+      if (!t) return false
+      if (t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return true
+      if (t instanceof HTMLInputElement && t.type !== 'range') return true
+      return false
+    }
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         event.preventDefault()
@@ -392,34 +561,48 @@ export function EffectsStudioModal({
         return
       }
       if (event.key === 'Enter') {
-        const t = event.target as HTMLElement | null
-        if (
-          t &&
-          (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')
-        ) {
-          if (t instanceof HTMLInputElement && t.type !== 'range') return
-        }
+        if (isTypingTarget(event.target as HTMLElement | null)) return
         event.preventDefault()
         event.stopPropagation()
         void handleApply()
+        return
+      }
+      if (event.code === 'Space' && !isTypingTarget(event.target as HTMLElement | null)) {
+        event.preventDefault()
+        setSpaceDown(true)
+        return
+      }
+      if (isTypingTarget(event.target as HTMLElement | null)) return
+      if (event.key === '+' || event.key === '=') {
+        event.preventDefault()
+        applyZoomFactor(effectiveScale * ZOOM_STEP_FACTOR)
+      } else if (event.key === '-') {
+        event.preventDefault()
+        applyZoomFactor(effectiveScale / ZOOM_STEP_FACTOR)
+      } else if (event.key === '0') {
+        event.preventDefault()
+        setZoomFit(false)
+        setZoomFactor(1)
+      } else if (event.key === '1') {
+        event.preventDefault()
+        setZoomFit(true)
+      }
+    }
+    function onKeyUp(event: KeyboardEvent) {
+      if (event.code === 'Space') {
+        setSpaceDown(false)
       }
     }
     window.addEventListener('keydown', onKeyDown, true)
-    return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [open, onClose, handleApply])
+    window.addEventListener('keyup', onKeyUp, true)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('keyup', onKeyUp, true)
+      setSpaceDown(false)
+    }
+  }, [open, onClose, handleApply, applyZoomFactor, effectiveScale])
 
   if (!open) return null
-
-  const proxyW = targetMeta?.proxyWidth ?? 512
-  const proxyH = targetMeta?.proxyHeight ?? 512
-  const displayScale =
-    zoomMode === '200'
-      ? 2
-      : zoomMode === '100'
-        ? 1
-        : Math.min(viewportSize.width / proxyW, viewportSize.height / proxyH)
-  const displayW = Math.max(48, Math.round(proxyW * displayScale))
-  const displayH = Math.max(48, Math.round(proxyH * displayScale))
 
   function updateSplitFromClientX(clientX: number) {
     const box = previewBoxRef.current
@@ -606,6 +789,9 @@ export function EffectsStudioModal({
     return null
   }
 
+  const localBankCount = ALL_EFFECTS.length
+  const canPanWithLeft = overflowsViewport && (spaceDown || viewMode !== 'split')
+
   return (
     <div
       className={styles.backdrop}
@@ -625,8 +811,8 @@ export function EffectsStudioModal({
             <span className={styles.title}>Efekt Stüdyosu</span>
             <span className={styles.badge} data-testid="gmic-engine-badge">
               {gmicAvailable
-                ? `G'MIC ${GMIC_BANK_VERSION} · ${GMIC_FILTER_COUNT} Efekt`
-                : 'Yerel Motor'}
+                ? `6 Banka · ${localBankCount} Efekt (G'MIC ${GMIC_BANK_VERSION})`
+                : `5 Yerel Banka · ${ALL_EFFECTS.filter((e) => e.engine === 'local').length} Anlık Efekt`}
             </span>
             {targetMeta && (
               <span className={styles.badge}>
@@ -645,6 +831,41 @@ export function EffectsStudioModal({
           </button>
         </header>
 
+        <div
+          className={styles.layerBar}
+          role="tablist"
+          aria-label="Hedef katman seçici"
+          data-testid="effect-layer-bar"
+        >
+          <span className={styles.layerBarLabel}>Hedef Katman:</span>
+          <div className={styles.layerPillScroll}>
+            {orderedLayers.map((layer) => {
+              const isSelected = layer.id === selectedLayerId
+              const thumbUrl = layerThumbnails[layer.id]
+              return (
+                <button
+                  key={layer.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  data-layer-id={layer.id}
+                  className={`${styles.layerPill} ${isSelected ? styles.layerPillActive : ''}`}
+                  onClick={() => handleSelectTargetLayer(layer.id)}
+                >
+                  {thumbUrl ? (
+                    <img src={thumbUrl} alt="" className={styles.layerThumb} />
+                  ) : (
+                    <span className={styles.layerThumb} aria-hidden="true" />
+                  )}
+                  <span className={styles.layerPillName}>{layer.name}</span>
+                  {!layer.visible && <span className={styles.layerFlag}>Gizli</span>}
+                  {layer.locked && <span className={styles.layerFlag}>Kilitli</span>}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
         <div className={styles.workspace}>
           <aside className={styles.sidebar} aria-label="Efekt bankası">
             <div className={styles.searchWrap}>
@@ -658,23 +879,49 @@ export function EffectsStudioModal({
               />
             </div>
 
-            <div className={styles.categoryList} role="tablist" aria-label="Efekt kategorileri">
-              {EFFECT_CATEGORIES.map((cat) => {
-                const isSelected = selectedCategory === cat.id
+            <div
+              className={styles.bankList}
+              role="tablist"
+              aria-label="Efekt bankaları"
+              data-testid="effect-bank-bar"
+            >
+              {EFFECT_BANKS.map((bank) => {
+                const isSelected = selectedBank === bank.id
                 return (
                   <button
-                    key={cat.id}
+                    key={bank.id}
                     type="button"
                     role="tab"
+                    data-bank-id={bank.id}
                     aria-selected={isSelected}
                     className={`${styles.catChip} ${isSelected ? styles.catChipActive : ''}`}
-                    onClick={() => setSelectedCategory(cat.id)}
+                    onClick={() => handleSelectBank(bank.id)}
                   >
-                    {cat.label} ({cat.count})
+                    {bank.label} ({bank.count})
                   </button>
                 )
               })}
             </div>
+
+            {visibleCategories.length > 1 && (
+              <div className={styles.categoryList} role="tablist" aria-label="Efekt kategorileri">
+                {visibleCategories.map((cat) => {
+                  const isSelected = selectedCategory === cat.id
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isSelected}
+                      className={`${styles.catChip} ${isSelected ? styles.catChipActive : ''}`}
+                      onClick={() => setSelectedCategory(cat.id)}
+                    >
+                      {cat.label} ({cat.count})
+                    </button>
+                  )
+                })}
+              </div>
+            )}
 
             <div className={styles.effectList} role="listbox" aria-label="Efekt listesi">
               {filteredEffects.length === 0 ? (
@@ -693,7 +940,7 @@ export function EffectsStudioModal({
                     >
                       <span className={styles.effectName}>{eff.name}</span>
                       <span className={styles.effectTag}>
-                        {eff.engine === 'gmic' ? "G'MIC" : 'Anlık'}
+                        {getBankShortLabel(eff.bankId)}
                       </span>
                     </button>
                   )
@@ -724,24 +971,59 @@ export function EffectsStudioModal({
                 ))}
               </div>
 
-              <div className={styles.segGroup} role="group" aria-label="Ön izleme yakınlaştırma">
-                {(
-                  [
-                    ['fit', 'Sığdır'],
-                    ['100', '%100'],
-                    ['200', '%200'],
-                  ] as const
-                ).map(([z, label]) => (
-                  <button
-                    key={z}
-                    type="button"
-                    aria-pressed={zoomMode === z}
-                    className={`${styles.segBtn} ${zoomMode === z ? styles.segBtnActive : ''}`}
-                    onClick={() => setZoomMode(z)}
-                  >
-                    {label}
-                  </button>
-                ))}
+              <div className={styles.zoomGroup} role="group" aria-label="Ön izleme yakınlaştırma">
+                <button
+                  type="button"
+                  className={styles.zoomBtn}
+                  aria-label="Ön izlemeyi uzaklaştır"
+                  onClick={() => applyZoomFactor(effectiveScale / ZOOM_STEP_FACTOR)}
+                >
+                  −
+                </button>
+                <input
+                  type="range"
+                  min={25}
+                  max={800}
+                  step={5}
+                  value={Math.min(800, Math.max(25, Math.round(effectiveScale * 100)))}
+                  aria-label="Ön izleme yakınlaştırma seviyesi"
+                  data-testid="effect-zoom-slider"
+                  className={styles.zoomSlider}
+                  onChange={(e) => {
+                    setZoomFit(false)
+                    setZoomFactor(clampZoom(Number(e.target.value) / 100))
+                  }}
+                />
+                <button
+                  type="button"
+                  className={styles.zoomBtn}
+                  aria-label="Ön izlemeyi yakınlaştır"
+                  onClick={() => applyZoomFactor(effectiveScale * ZOOM_STEP_FACTOR)}
+                >
+                  +
+                </button>
+                <span className={styles.zoomReadout} data-testid="effect-zoom-readout">
+                  %{Math.round(effectiveScale * 100)}
+                </span>
+                <button
+                  type="button"
+                  aria-pressed={zoomFit}
+                  className={`${styles.segBtn} ${zoomFit ? styles.segBtnActive : ''}`}
+                  onClick={() => setZoomFit(true)}
+                >
+                  Sığdır
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={!zoomFit && Math.abs(zoomFactor - 1) < 0.01}
+                  className={`${styles.segBtn} ${!zoomFit && Math.abs(zoomFactor - 1) < 0.01 ? styles.segBtnActive : ''}`}
+                  onClick={() => {
+                    setZoomFit(false)
+                    setZoomFactor(1)
+                  }}
+                >
+                  %100
+                </button>
               </div>
 
               <button
@@ -758,18 +1040,60 @@ export function EffectsStudioModal({
               </span>
             </div>
 
-            <div ref={previewViewportRef} className={styles.previewViewport}>
+            <div
+              ref={previewViewportRef}
+              className={`${styles.previewViewport} ${isPanning ? styles.previewViewportPanning : canPanWithLeft ? styles.previewViewportPannable : ''}`}
+              onPointerDown={(e) => {
+                const vp = previewViewportRef.current
+                if (!vp) return
+                const wantPan =
+                  e.button === 1 || (e.button === 0 && (spaceDown || viewMode !== 'split' && overflowsViewport))
+                if (!wantPan) return
+                e.preventDefault()
+                e.currentTarget.setPointerCapture(e.pointerId)
+                panStateRef.current = {
+                  pointerId: e.pointerId,
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  scrollLeft: vp.scrollLeft,
+                  scrollTop: vp.scrollTop,
+                }
+                setIsPanning(true)
+              }}
+              onPointerMove={(e) => {
+                const pan = panStateRef.current
+                const vp = previewViewportRef.current
+                if (!pan || !vp || pan.pointerId !== e.pointerId) return
+                vp.scrollLeft = pan.scrollLeft - (e.clientX - pan.startX)
+                vp.scrollTop = pan.scrollTop - (e.clientY - pan.startY)
+              }}
+              onPointerUp={(e) => {
+                if (panStateRef.current?.pointerId === e.pointerId) {
+                  panStateRef.current = null
+                  setIsPanning(false)
+                }
+              }}
+              onPointerCancel={() => {
+                panStateRef.current = null
+                setIsPanning(false)
+              }}
+            >
               <div
                 ref={previewBoxRef}
                 className={styles.previewBox}
+                data-testid="effect-preview-box"
                 style={{ width: `${displayW}px`, height: `${displayH}px` }}
                 onPointerDown={(e) => {
-                  if (viewMode !== 'split') return
+                  if (viewMode !== 'split' || spaceDown || e.button !== 0) return
                   e.currentTarget.setPointerCapture(e.pointerId)
                   updateSplitFromClientX(e.clientX)
                 }}
                 onPointerMove={(e) => {
-                  if (viewMode !== 'split' || !e.currentTarget.hasPointerCapture(e.pointerId)) {
+                  if (
+                    viewMode !== 'split' ||
+                    spaceDown ||
+                    !e.currentTarget.hasPointerCapture(e.pointerId)
+                  ) {
                     return
                   }
                   updateSplitFromClientX(e.clientX)
@@ -778,7 +1102,11 @@ export function EffectsStudioModal({
                 <canvas
                   ref={previewCanvasRef}
                   className={styles.previewCanvas}
-                  style={{ width: `${displayW}px`, height: `${displayH}px` }}
+                  style={{
+                    width: `${displayW}px`,
+                    height: `${displayH}px`,
+                    imageRendering: effectiveScale >= 2 ? 'pixelated' : 'auto',
+                  }}
                 />
 
                 {viewMode === 'split' && (
@@ -794,6 +1122,17 @@ export function EffectsStudioModal({
                       aria-valuemin={0}
                       aria-valuemax={100}
                       aria-valuenow={splitPos}
+                      onPointerDown={(e) => {
+                        e.stopPropagation()
+                        if (e.button !== 0) return
+                        e.currentTarget.setPointerCapture(e.pointerId)
+                        updateSplitFromClientX(e.clientX)
+                      }}
+                      onPointerMove={(e) => {
+                        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+                        e.stopPropagation()
+                        updateSplitFromClientX(e.clientX)
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === 'ArrowLeft') {
                           e.preventDefault()
@@ -818,7 +1157,7 @@ export function EffectsStudioModal({
               <div className={styles.inspectorTitleRow}>
                 <span className={styles.inspectorTitle}>{activeEffect.name}</span>
                 <span className={styles.badge}>
-                  {activeEffect.engine === 'gmic' ? "G'MIC" : 'Anlık'}
+                  {getBankShortLabel(activeEffect.bankId)}
                 </span>
               </div>
               <span className={styles.inspectorMeta}>
@@ -866,7 +1205,7 @@ export function EffectsStudioModal({
             {errorMessage ??
               (isApplying
                 ? 'Tam çözünürlükte uygulanıyor...'
-                : `${ALL_EFFECTS.length} efekt hazır (Çevrimdışı)`)}
+                : `${ALL_EFFECTS.length} efekt hazır (6 banka, çevrimdışı)`)}
           </span>
 
           <div className={styles.footerActions}>
