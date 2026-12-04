@@ -1,3 +1,4 @@
+import type { Layer } from './layer'
 import type { SelectionMask, SelectionPoint, SelectionTransform } from './selection'
 
 export interface StrokePoint {
@@ -110,6 +111,16 @@ export type ApplyEffectOp = {
   offsetY?: number
 }
 
+export type DeleteLayerOp = {
+  kind: 'delete-layer'
+  id: string
+  layerId: string
+  layer: Layer
+  index: number
+  previousActiveLayerId: string
+  clearedChildClippingId?: string
+}
+
 export type CanvasOp =
   | StrokeOp
   | ClearPolygonOp
@@ -117,6 +128,7 @@ export type CanvasOp =
   | TransformSelectionOp
   | SeparateLayerOp
   | ApplyEffectOp
+  | DeleteLayerOp
 
 export const MIN_BRUSH_SIZE = 1
 export const MAX_BRUSH_SIZE = 200

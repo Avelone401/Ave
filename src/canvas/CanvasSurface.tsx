@@ -854,17 +854,25 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       const h = state.documentHeight
 
       const activeIds = new Set(currentLayers.map((l) => l.id))
+      const retainedBaseIds = new Set(activeIds)
+      for (const op of currentOps) {
+        if (op.kind === 'delete-layer') retainedBaseIds.add(op.layerId)
+      }
+      for (const op of state.redoStack) {
+        if (op.kind === 'delete-layer') retainedBaseIds.add(op.layerId)
+      }
       const maxDim = getMaxLayerDim(w, h)
       const dpr = dprRef.current
 
       if (currentPendingBake.length > 0) {
         for (const baked of currentPendingBake) {
+          if (baked.kind === 'delete-layer') continue
           const targetLayerIds =
             baked.kind === 'separate-layer'
               ? [baked.sourceLayerId, baked.targetLayerId]
               : [baked.layerId]
           for (const lid of targetLayerIds) {
-            if (!activeIds.has(lid)) continue
+            if (!retainedBaseIds.has(lid)) continue
             const existingBase = baseCanvasesRef.current.get(lid) ?? null
             const nextRect = computeRequiredLayerRect(w, h, existingBase, [baked], lid, maxDim)
             const base = ensureLayerBuffer(baseCanvasesRef.current, lid, nextRect, true)
@@ -878,13 +886,18 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         state.clearPendingBake()
       }
 
-      for (const map of [baseCanvasesRef.current, layerCanvasesRef.current]) {
-        for (const [id, buf] of map.entries()) {
-          if (!activeIds.has(id)) {
-            buf.canvas.width = 0
-            buf.canvas.height = 0
-            map.delete(id)
-          }
+      for (const [id, buf] of baseCanvasesRef.current.entries()) {
+        if (!retainedBaseIds.has(id)) {
+          buf.canvas.width = 0
+          buf.canvas.height = 0
+          baseCanvasesRef.current.delete(id)
+        }
+      }
+      for (const [id, buf] of layerCanvasesRef.current.entries()) {
+        if (!activeIds.has(id)) {
+          buf.canvas.width = 0
+          buf.canvas.height = 0
+          layerCanvasesRef.current.delete(id)
         }
       }
 
@@ -900,6 +913,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       }
 
       for (const op of currentOps) {
+        if (op.kind === 'delete-layer') continue
         if (op.kind === 'separate-layer') {
           pushOp(op.sourceLayerId, op)
           if (op.targetLayerId !== op.sourceLayerId) {

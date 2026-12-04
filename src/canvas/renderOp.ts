@@ -275,6 +275,9 @@ export function renderLayerOp(
         ctx.restore()
       }
       return
+
+    case 'delete-layer':
+      return
   }
 }
 

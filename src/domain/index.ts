@@ -15,6 +15,7 @@ export type {
   TransformSelectionOp,
   SeparateLayerOp,
   ApplyEffectOp,
+  DeleteLayerOp,
   CanvasOp,
   Tool,
 } from './stroke'

@@ -28,6 +28,7 @@ import {
   type BrushKind,
   type CanvasOp,
   type CutoutPayload,
+  type DeleteLayerOp,
   type HsvColor,
   type Layer,
   type LoadedLayerBitmap,
@@ -60,13 +61,6 @@ function isHsvLike(value: unknown): value is HsvColor {
     typeof candidate.s === 'number' &&
     typeof candidate.v === 'number'
   )
-}
-
-function opBelongsOnlyToLayer(op: CanvasOp, layerId: string): boolean {
-  if (op.kind === 'separate-layer') {
-    return op.sourceLayerId === layerId && op.targetLayerId === layerId
-  }
-  return op.layerId === layerId
 }
 
 function cloneDefaultPresets(): Record<BrushKind, BrushConfig> {
@@ -472,21 +466,49 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
       if (state.layers.length <= 1) return state
       const index = state.layers.findIndex((l) => l.id === id)
       if (index === -1) return state
+
+      const removedLayer: Layer = { ...state.layers[index] }
+      let clearedChildClippingId: string | undefined
       const layers = state.layers
         .filter((l) => l.id !== id)
-        .map((l, idx) => (idx === 0 && l.clippingMask ? { ...l, clippingMask: false } : l))
+        .map((l, idx) => {
+          if (idx === 0 && l.clippingMask) {
+            clearedChildClippingId = l.id
+            return { ...l, clippingMask: false }
+          }
+          return l
+        })
+
       const activeLayerId =
         state.activeLayerId === id
           ? layers[Math.min(index, layers.length - 1)].id
           : state.activeLayerId
+
+      const deleteOp: DeleteLayerOp = {
+        kind: 'delete-layer',
+        id: `del-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        layerId: id,
+        layer: removedLayer,
+        index,
+        previousActiveLayerId: state.activeLayerId,
+        ...(clearedChildClippingId ? { clearedChildClippingId } : {}),
+      }
+
+      const ops = [...state.ops, deleteOp]
+      let pendingBake = state.pendingBake
+      if (ops.length > MAX_OPS) {
+        const baked = ops.shift()
+        if (baked) pendingBake = [...pendingBake, baked]
+      }
+
       return {
         layers,
         activeLayerId,
         isolatedLayerId: state.isolatedLayerId === id ? null : state.isolatedLayerId,
         selection: state.selection?.layerId === id ? null : state.selection,
-        ops: state.ops.filter((op) => !opBelongsOnlyToLayer(op, id)),
-        redoStack: state.redoStack.filter((op) => !opBelongsOnlyToLayer(op, id)),
-        pendingBake: state.pendingBake.filter((op) => !opBelongsOnlyToLayer(op, id)),
+        ops,
+        redoStack: [],
+        pendingBake,
         isDirty: true,
         contentRevision: state.contentRevision + 1,
       }
@@ -695,9 +717,39 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
       }
       if (state.ops.length === 0) return state
       const undone = state.ops[state.ops.length - 1]
+      const nextOps = state.ops.slice(0, -1)
+      const nextRedo = [...state.redoStack, undone]
+
+      if (undone.kind === 'delete-layer') {
+        const nextLayers = [...state.layers]
+        if (!nextLayers.some((l) => l.id === undone.layerId)) {
+          const insertIdx = Math.min(undone.index, nextLayers.length)
+          nextLayers.splice(insertIdx, 0, { ...undone.layer })
+        }
+        const restoredLayers = undone.clearedChildClippingId
+          ? nextLayers.map((l, idx) =>
+              l.id === undone.clearedChildClippingId && idx > 0
+                ? { ...l, clippingMask: true }
+                : l,
+            )
+          : nextLayers
+        const activeLayerId = restoredLayers.some((l) => l.id === undone.previousActiveLayerId)
+          ? undone.previousActiveLayerId
+          : undone.layerId
+        return {
+          layers: restoredLayers,
+          activeLayerId,
+          ops: nextOps,
+          redoStack: nextRedo,
+          selection: null,
+          isDirty: true,
+          contentRevision: state.contentRevision + 1,
+        }
+      }
+
       return {
-        ops: state.ops.slice(0, -1),
-        redoStack: [...state.redoStack, undone],
+        ops: nextOps,
+        redoStack: nextRedo,
         selection: null,
         isDirty: true,
         contentRevision: state.contentRevision + 1,
@@ -708,9 +760,36 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
     set((state) => {
       if (state.redoStack.length === 0) return state
       const restored = state.redoStack[state.redoStack.length - 1]
+      const nextOps = [...state.ops, restored]
+      const nextRedo = state.redoStack.slice(0, -1)
+
+      if (restored.kind === 'delete-layer') {
+        const delIdx = state.layers.findIndex((l) => l.id === restored.layerId)
+        if (delIdx !== -1 && state.layers.length > 1) {
+          const nextLayers = state.layers
+            .filter((l) => l.id !== restored.layerId)
+            .map((l, idx) => (idx === 0 && l.clippingMask ? { ...l, clippingMask: false } : l))
+          const activeLayerId =
+            state.activeLayerId === restored.layerId
+              ? nextLayers[Math.min(delIdx, nextLayers.length - 1)].id
+              : state.activeLayerId
+          return {
+            layers: nextLayers,
+            activeLayerId,
+            isolatedLayerId:
+              state.isolatedLayerId === restored.layerId ? null : state.isolatedLayerId,
+            ops: nextOps,
+            redoStack: nextRedo,
+            selection: null,
+            isDirty: true,
+            contentRevision: state.contentRevision + 1,
+          }
+        }
+      }
+
       return {
-        ops: [...state.ops, restored],
-        redoStack: state.redoStack.slice(0, -1),
+        ops: nextOps,
+        redoStack: nextRedo,
         selection: null,
         isDirty: true,
         contentRevision: state.contentRevision + 1,

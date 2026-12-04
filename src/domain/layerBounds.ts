@@ -136,6 +136,7 @@ export function computeOpLayerBounds(op: CanvasOp, layerId: string): LayerRect |
       }
 
     case 'clear-polygon':
+    case 'delete-layer':
       return null
   }
 }
