@@ -15,7 +15,7 @@
   background: var(--ave-surface);
   color: var(--ave-text);
   box-shadow: var(--ave-shadow-panel);
-  cursor: pointer;
+  cursor: var(--ave-cursor-pointer);
 }
 
 .restoreButton:hover {

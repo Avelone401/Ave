@@ -70,7 +70,7 @@
   color: var(--ave-text);
   font-size: 15px;
   line-height: 1;
-  cursor: pointer;
+  cursor: var(--ave-cursor-pointer);
 }
 
 .closeIconBtn:hover {
@@ -136,7 +136,7 @@
   background: var(--ave-surface-raised);
   color: var(--ave-text);
   font-size: 11px;
-  cursor: pointer;
+  cursor: var(--ave-cursor-pointer);
   white-space: nowrap;
 }
 
@@ -173,7 +173,7 @@
   color: var(--ave-text);
   font-size: var(--ave-font-size-sm);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--ave-cursor-pointer);
 }
 
 .effectItem:hover {
@@ -252,7 +252,7 @@
   background: var(--ave-surface-raised);
   color: var(--ave-text);
   font-size: 11px;
-  cursor: pointer;
+  cursor: var(--ave-cursor-pointer);
 }
 
 .segBtn:hover {
@@ -313,7 +313,7 @@
   bottom: 0;
   width: 14px;
   transform: translateX(-50%);
-  cursor: ew-resize;
+  cursor: var(--ave-cursor-ew-resize);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -431,7 +431,7 @@
   composes: focusRing from '../../styles/global.module.css';
   width: 100%;
   accent-color: var(--ave-accent);
-  cursor: pointer;
+  cursor: var(--ave-cursor-pointer);
 }
 
 .boolRow {
@@ -454,7 +454,7 @@
   border: 1px solid var(--ave-border);
   border-radius: var(--ave-radius-sm);
   background: var(--ave-surface-raised);
-  cursor: pointer;
+  cursor: var(--ave-cursor-pointer);
 }
 
 .separator {
@@ -517,7 +517,7 @@
   color: var(--ave-text);
   font-family: var(--ave-font);
   font-size: var(--ave-font-size-sm);
-  cursor: pointer;
+  cursor: var(--ave-cursor-pointer);
 }
 
 .btn:hover:not(:disabled) {
@@ -541,6 +541,6 @@
 .btn:disabled,
 .btnPrimary:disabled {
   color: var(--ave-text-disabled);
-  cursor: not-allowed;
+  cursor: var(--ave-cursor-not-allowed);
   opacity: 0.7;
 }

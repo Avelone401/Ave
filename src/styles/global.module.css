@@ -13,6 +13,13 @@ body,
 body {
   margin: 0;
   background: var(--ave-bg);
+  cursor: var(--ave-cursor-default);
+}
+
+input[type='text'],
+input[type='search'],
+textarea {
+  cursor: var(--ave-cursor-text);
 }
 
 button {

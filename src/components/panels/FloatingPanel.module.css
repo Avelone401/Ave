@@ -65,7 +65,7 @@
   background: var(--ave-surface);
   border-bottom: 1px solid var(--ave-border);
   border-radius: var(--ave-radius-md) var(--ave-radius-md) 0 0;
-  cursor: grab;
+  cursor: var(--ave-cursor-grab);
 }
 
 .vertical.small .header {
@@ -79,11 +79,11 @@
   justify-content: center;
   padding: var(--ave-space-1);
   color: var(--ave-text-muted);
-  cursor: grab;
+  cursor: var(--ave-cursor-grab);
 }
 
 .header:active {
-  cursor: grabbing;
+  cursor: var(--ave-cursor-grabbing);
 }
 
 .title {
@@ -110,7 +110,7 @@
   border-radius: var(--ave-radius-sm);
   background: transparent;
   color: var(--ave-text-muted);
-  cursor: pointer;
+  cursor: var(--ave-cursor-pointer);
 }
 
 .cycleButton:hover {
@@ -146,7 +146,7 @@
   bottom: 8px;
   left: -3px;
   width: 6px;
-  cursor: ew-resize;
+  cursor: var(--ave-cursor-ew-resize);
 }
 
 .resizeRight {
@@ -154,7 +154,7 @@
   bottom: 8px;
   right: -3px;
   width: 6px;
-  cursor: ew-resize;
+  cursor: var(--ave-cursor-ew-resize);
 }
 
 .resizeBottom {
@@ -162,7 +162,7 @@
   bottom: -3px;
   left: 8px;
   height: 6px;
-  cursor: ns-resize;
+  cursor: var(--ave-cursor-ns-resize);
 }
 
 .resizeCorner {
@@ -170,7 +170,7 @@
   bottom: 1px;
   width: 10px;
   height: 10px;
-  cursor: nwse-resize;
+  cursor: var(--ave-cursor-nwse-resize);
   background:
     linear-gradient(
       -45deg,

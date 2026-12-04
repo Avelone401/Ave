@@ -14,7 +14,7 @@
   max-width: 260px;
   display: block;
   touch-action: none;
-  cursor: crosshair;
+  cursor: var(--ave-cursor-crosshair);
 }
 
 .swatchRow {
@@ -47,7 +47,7 @@
 
 .originalButton {
   composes: focusRing from '../../styles/global.module.css';
-  cursor: pointer;
+  cursor: var(--ave-cursor-pointer);
 }
 
 .paletteRow {
@@ -64,7 +64,7 @@
   padding: 0;
   border: 1px solid var(--ave-border-strong);
   border-radius: var(--ave-radius-sm);
-  cursor: pointer;
+  cursor: var(--ave-cursor-pointer);
 }
 
 .sliders {
@@ -101,7 +101,7 @@
   padding: 0;
   background: transparent;
   border-radius: var(--ave-radius-sm);
-  cursor: pointer;
+  cursor: var(--ave-cursor-pointer);
   appearance: none;
   -webkit-appearance: none;
 }

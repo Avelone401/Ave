@@ -85,7 +85,7 @@
   font-size: var(--ave-font-size-sm);
   font-variant-numeric: tabular-nums;
   color: var(--ave-text-muted);
-  cursor: pointer;
+  cursor: var(--ave-cursor-pointer);
 }
 
 .statusButton:hover {
@@ -117,7 +117,7 @@
   border: none;
   background: transparent;
   color: var(--ave-text);
-  cursor: pointer;
+  cursor: var(--ave-cursor-pointer);
 }
 
 .controlButton:hover {

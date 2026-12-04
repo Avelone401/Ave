@@ -9,7 +9,7 @@
   border-radius: var(--ave-radius-md);
   background: var(--ave-surface-raised);
   color: var(--ave-text);
-  cursor: pointer;
+  cursor: var(--ave-cursor-pointer);
   text-align: left;
 }
 

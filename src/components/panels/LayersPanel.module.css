@@ -24,7 +24,7 @@
   font-family: var(--ave-font);
   font-size: var(--ave-font-size-sm);
   color: var(--ave-text);
-  cursor: pointer;
+  cursor: var(--ave-cursor-pointer);
 }
 
 .opacityRow {
@@ -58,7 +58,7 @@
   padding: 0;
   background: transparent;
   border-radius: var(--ave-radius-sm);
-  cursor: pointer;
+  cursor: var(--ave-cursor-pointer);
   appearance: none;
   -webkit-appearance: none;
 }
@@ -124,7 +124,7 @@
   border-radius: var(--ave-radius-sm);
   background: var(--ave-surface-raised);
   color: var(--ave-text);
-  cursor: pointer;
+  cursor: var(--ave-cursor-pointer);
 }
 
 .layerRow:hover {
@@ -155,7 +155,7 @@
   border-radius: var(--ave-radius-sm);
   background: transparent;
   color: inherit;
-  cursor: pointer;
+  cursor: var(--ave-cursor-pointer);
   flex-shrink: 0;
 }
 
@@ -238,7 +238,7 @@
   border-radius: var(--ave-radius-sm);
   background: var(--ave-surface-raised);
   color: var(--ave-text);
-  cursor: pointer;
+  cursor: var(--ave-cursor-pointer);
 }
 
 .footerButton:hover:not(:disabled) {
@@ -248,7 +248,7 @@
 
 .footerButton:disabled {
   color: var(--ave-text-disabled);
-  cursor: default;
+  cursor: var(--ave-cursor-default);
 }
 
 .compactStack {
@@ -276,5 +276,5 @@
   border-radius: var(--ave-radius-sm);
   background: var(--ave-surface-raised);
   color: var(--ave-text);
-  cursor: pointer;
+  cursor: var(--ave-cursor-pointer);
 }
