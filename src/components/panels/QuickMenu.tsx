@@ -154,7 +154,7 @@ export function QuickMenu({ containerRef }: QuickMenuProps) {
           title="Geri Al (Ctrl+Z)"
         >
           <UndoIcon />
-          {showLabels && <span>Geri</span>}
+          {showLabels && <span className={styles.actionLabel}>Geri</span>}
         </button>
 
         <button
@@ -166,7 +166,7 @@ export function QuickMenu({ containerRef }: QuickMenuProps) {
           title="İleri Al (Ctrl+Y)"
         >
           <RedoIcon />
-          {showLabels && <span>İleri</span>}
+          {showLabels && <span className={styles.actionLabel}>İleri</span>}
         </button>
 
         <span className={styles.separator} aria-hidden="true" />
@@ -181,7 +181,7 @@ export function QuickMenu({ containerRef }: QuickMenuProps) {
           title="Fırça (B)"
         >
           <BrushIcon />
-          {showLabels && <span>Fırça</span>}
+          {showLabels && <span className={styles.actionLabel}>Fırça</span>}
         </button>
 
         <button
@@ -194,7 +194,7 @@ export function QuickMenu({ containerRef }: QuickMenuProps) {
           title="Silgi (E)"
         >
           <EraserIcon />
-          {showLabels && <span>Silgi</span>}
+          {showLabels && <span className={styles.actionLabel}>Silgi</span>}
         </button>
 
         <button
@@ -207,7 +207,7 @@ export function QuickMenu({ containerRef }: QuickMenuProps) {
           title="Serbest Seçim (S)"
         >
           <LassoIcon />
-          {showLabels && <span>Seçim</span>}
+          {showLabels && <span className={styles.actionLabel}>Seçim</span>}
         </button>
 
         <button
@@ -224,7 +224,7 @@ export function QuickMenu({ containerRef }: QuickMenuProps) {
             style={{ backgroundColor: currentHex }}
             aria-hidden="true"
           />
-          {showLabels && <span>Renk</span>}
+          {showLabels && <span className={styles.actionLabel}>Renk</span>}
         </button>
 
         <button
@@ -237,7 +237,7 @@ export function QuickMenu({ containerRef }: QuickMenuProps) {
           title="Katmanlar Paneli (L)"
         >
           <LayersIcon />
-          {showLabels && <span>Katman</span>}
+          {showLabels && <span className={styles.actionLabel}>Katman</span>}
         </button>
 
         <span className={styles.separator} aria-hidden="true" />
@@ -250,7 +250,7 @@ export function QuickMenu({ containerRef }: QuickMenuProps) {
           title="Odak Modu (Tab)"
         >
           <FocusIcon />
-          {showLabels && <span>Odak</span>}
+          {showLabels && <span className={styles.actionLabel}>Odak</span>}
         </button>
       </div>
     )

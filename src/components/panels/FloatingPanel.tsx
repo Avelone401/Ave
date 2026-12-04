@@ -76,6 +76,28 @@ export function FloatingPanel({
   const resizeRef = useRef<ResizeSession | null>(null)
   const [isDimmed, setIsDimmed] = useState(false)
   const [isHovered, setIsHovered] = useState(false)
+  const [containerBounds, setContainerBounds] = useState<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  })
+
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const update = () => {
+      const rect = el.getBoundingClientRect()
+      if (rect.width > 0 && rect.height > 0) {
+        setContainerBounds({
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+        })
+      }
+    }
+    update()
+    const obs = new ResizeObserver(update)
+    obs.observe(el)
+    return () => obs.disconnect()
+  }, [containerRef])
 
   useEffect(() => {
     if (panel.mode !== 'small') {
@@ -235,21 +257,55 @@ export function FloatingPanel({
     resizePanel(id, undefined, undefined)
   }
 
-  const sizeStyle =
-    !isSmall && (panel.width || panel.height)
+  const measuredWidth = panelRef.current?.offsetWidth || minWidth
+  const cw = containerBounds.width
+  const ch = containerBounds.height
+  const isCompactHeight = ch > 0 && ch < 740
+
+  let adaptiveMaxHeight: string | undefined
+  if (orientation === 'vertical' && !isSmall && ch > 0) {
+    if (anchorClass && defaultAnchor === 'top-right') {
+      const cap = isCompactHeight ? Math.max(150, Math.floor(ch * 0.37)) : ch - 32
+      adaptiveMaxHeight = `${cap}px`
+    } else if (anchorClass && defaultAnchor === 'bottom-right') {
+      const cap = isCompactHeight ? Math.max(170, Math.floor(ch * 0.56)) : ch - 32
+      adaptiveMaxHeight = `${cap}px`
+    } else if (!anchorClass) {
+      const baseTop =
+        id === 'brushes' && panel.y === 380 && isCompactHeight
+          ? Math.min(380, Math.max(204, Math.round(ch * 0.37)))
+          : Math.max(8, panel.y)
+      const clampedTop = Math.min(baseTop, Math.max(8, ch - 120))
+      adaptiveMaxHeight = `${Math.max(120, ch - clampedTop - 12)}px`
+    }
+  }
+
+  const sizeStyle: React.CSSProperties | undefined =
+    !isSmall && (panel.width || panel.height || adaptiveMaxHeight)
       ? {
           width: panel.width ? `${panel.width}px` : undefined,
           height: panel.height ? `${panel.height}px` : undefined,
+          maxHeight: adaptiveMaxHeight,
         }
       : undefined
 
-  const positionStyle = anchorClass
-    ? sizeStyle
-    : {
-        left: `${Math.max(0, panel.x)}px`,
-        top: `${Math.max(0, panel.y)}px`,
-        ...sizeStyle,
-      }
+  let positionStyle: React.CSSProperties | undefined
+  if (anchorClass) {
+    positionStyle = sizeStyle
+  } else {
+    const rawX = Math.max(8, panel.x)
+    const rawY =
+      id === 'brushes' && panel.y === 380 && isCompactHeight
+        ? Math.min(380, Math.max(204, Math.round(ch * 0.37)))
+        : Math.max(8, panel.y)
+    const clampedX = cw > 0 ? clamp(rawX, 8, Math.max(8, cw - measuredWidth - 8)) : rawX
+    const clampedY = ch > 0 ? clamp(rawY, 8, Math.max(8, ch - (isSmall ? 64 : 120))) : rawY
+    positionStyle = {
+      left: `${clampedX}px`,
+      top: `${clampedY}px`,
+      ...sizeStyle,
+    }
+  }
 
   const rootClassName = [
     styles.panel,

@@ -149,9 +149,22 @@ export function EffectsStudioModal({
   } | null>(null)
   const [renderVersion, setRenderVersion] = useState(0)
   const [viewportSize, setViewportSize] = useState({ width: 460, height: 420 })
+  const [windowWidth, setWindowWidth] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280,
+  )
+
+  useEffect(() => {
+    if (!open) return
+    const onResize = () => setWindowWidth(window.innerWidth)
+    onResize()
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [open])
 
   const sidebarWidth = effectsStudioLayout.sidebarWidth ?? DEFAULT_SIDEBAR_WIDTH
   const inspectorWidth = effectsStudioLayout.inspectorWidth ?? DEFAULT_INSPECTOR_WIDTH
+  const effectiveSidebarW = Math.min(sidebarWidth, Math.max(196, Math.floor(windowWidth * 0.25)))
+  const effectiveInspectorW = Math.min(inspectorWidth, Math.max(196, Math.floor(windowWidth * 0.24)))
   const categoryHeight = effectsStudioLayout.categoryHeight ?? DEFAULT_CATEGORY_HEIGHT
   const modalWidth = effectsStudioLayout.modalWidth
   const modalHeight = effectsStudioLayout.modalHeight
@@ -973,7 +986,7 @@ export function EffectsStudioModal({
         <div
           className={styles.workspace}
           style={{
-            gridTemplateColumns: `${sidebarWidth}px 6px minmax(240px, 1fr) 6px ${inspectorWidth}px`,
+            gridTemplateColumns: `${effectiveSidebarW}px 6px minmax(220px, 1fr) 6px ${effectiveInspectorW}px`,
           }}
         >
           <aside className={styles.sidebar} aria-label="Efekt bankası" data-testid="fx-sidebar">
@@ -1007,7 +1020,7 @@ export function EffectsStudioModal({
                 className={`${styles.quickTabBtn} ${collectionMode === 'favorites' ? styles.quickTabBtnActive : ''}`}
                 onClick={() => setCollectionMode('favorites')}
               >
-                ★ Favoriler ({favoriteEffectIds.length})
+                ★ Favori ({favoriteEffectIds.length})
               </button>
               <button
                 type="button"

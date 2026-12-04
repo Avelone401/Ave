@@ -1,6 +1,6 @@
 [package]
 name = "ave"
-version = "1.2.0"
+version = "1.3.0"
 description = "Hafif, dikkat dağıtmayan masaüstü çizim uygulaması"
 authors = ["Yiğit Karapunar"]
 edition = "2021"

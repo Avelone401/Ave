@@ -171,3 +171,33 @@
   color: var(--ave-text);
   font-weight: 500;
 }
+
+@media (max-height: 760px) {
+  .content {
+    min-width: 144px;
+    gap: 4px;
+  }
+
+  .presetButton {
+    min-height: 21px;
+    font-size: 11px;
+  }
+
+  .settings {
+    gap: 2px;
+  }
+
+  .sliderHeader,
+  .pressureLabel {
+    font-size: 11px;
+  }
+
+  .slider {
+    height: 12px;
+  }
+
+  .toggleButton {
+    height: 20px;
+    font-size: 11px;
+  }
+}

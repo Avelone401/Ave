@@ -278,3 +278,41 @@
   color: var(--ave-text);
   cursor: var(--ave-cursor-pointer);
 }
+
+@media (max-height: 760px) {
+  .content {
+    min-width: 178px;
+    gap: 4px;
+  }
+
+  .blendSelect {
+    height: 22px;
+    font-size: 11px;
+  }
+
+  .opacityHeader {
+    font-size: 11px;
+  }
+
+  .opacitySlider {
+    height: 12px;
+  }
+
+  .layerList {
+    min-height: 44px;
+    max-height: 76px;
+  }
+
+  .layerRow {
+    min-height: 26px;
+  }
+
+  .layerThumb {
+    width: 22px;
+    height: 22px;
+  }
+
+  .footerButton {
+    height: 22px;
+  }
+}

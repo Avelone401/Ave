@@ -223,3 +223,25 @@
   background: var(--ave-surface);
   border-color: var(--ave-border-strong);
 }
+
+@media (max-height: 760px) {
+  .normalStack {
+    min-width: 144px;
+    gap: 3px;
+  }
+
+  .toolButton {
+    min-height: 23px;
+    font-size: 11px;
+    padding: 0 5px;
+  }
+
+  .sizeLabel,
+  .sizeValue {
+    font-size: 11px;
+  }
+
+  .sizeSlider {
+    height: 12px;
+  }
+}

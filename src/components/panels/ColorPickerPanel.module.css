@@ -145,3 +145,40 @@
   border: 1px solid var(--ave-border-strong);
   border-radius: var(--ave-radius-sm);
 }
+
+@media (max-height: 760px) {
+  .content {
+    min-width: 172px;
+    gap: 4px;
+  }
+
+  .wheelCanvas {
+    max-width: 110px;
+  }
+
+  .swatchRow {
+    gap: 4px;
+  }
+
+  .swatchLabel,
+  .sliderHeader {
+    font-size: 11px;
+  }
+
+  .swatchBox,
+  .originalButton {
+    height: 18px;
+  }
+
+  .paletteSwatch {
+    height: 12px;
+  }
+
+  .sliders {
+    gap: 2px;
+  }
+
+  .slider {
+    height: 12px;
+  }
+}

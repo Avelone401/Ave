@@ -23,7 +23,19 @@
   background: transparent;
   font-size: var(--ave-font-size-sm);
   color: var(--ave-text);
+  white-space: nowrap;
   cursor: var(--ave-cursor-pointer);
+}
+
+@media (max-width: 980px) {
+  .menuBar {
+    gap: 1px;
+  }
+
+  .trigger {
+    padding: 0 5px;
+    font-size: 11px;
+  }
 }
 
 .trigger:hover,

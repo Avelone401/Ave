@@ -70,11 +70,14 @@
   align-items: center;
   gap: var(--ave-space-2);
   min-width: 0;
+  overflow: hidden;
 }
 
 .title {
   font-weight: 600;
   color: var(--ave-text);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .badge {
@@ -85,6 +88,9 @@
   font-size: var(--ave-font-size-sm);
   color: var(--ave-text-muted);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .closeIconBtn {
@@ -305,8 +311,8 @@
 
 .quickTabs {
   flex-shrink: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  align-items: center;
   gap: 3px;
   padding: 4px var(--ave-space-2);
   background: var(--ave-surface-raised);
@@ -315,16 +321,15 @@
 
 .quickTabBtn {
   composes: focusRing from '../../styles/global.module.css';
+  flex: 1 1 auto;
   height: 24px;
-  padding: 0 4px;
+  padding: 0 5px;
   border: 1px solid var(--ave-border-subtle);
   border-radius: var(--ave-radius-sm);
   background: var(--ave-surface-overlay);
   color: var(--ave-text);
-  font-size: 11px;
+  font-size: 10.5px;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   cursor: var(--ave-cursor-pointer);
 }
 
