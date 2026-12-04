@@ -5,6 +5,7 @@ import { useDrawingStore, useWorkspaceStore } from '@/state'
 export type DrawingShortcutActions = {
   onNewDocument?: () => void
   onOpen?: () => void
+  onImportImage?: () => void
   onSave?: () => void
   onSaveAs?: () => void
   onExport?: () => void
@@ -17,6 +18,7 @@ export type DrawingShortcutActions = {
   onCopy?: () => void
   onPaste?: () => void
   onDeleteSelection?: () => void
+  onInvertSelection?: () => void
   onDeselect?: () => void
   onApplySelection?: () => void
   onCancelSelection?: () => void
@@ -107,6 +109,18 @@ export function useDrawingShortcuts(actions: DrawingShortcutActions = {}) {
         if (lower === 'o') {
           event.preventDefault()
           actionsRef.current.onOpen?.()
+          return
+        }
+        if (lower === 'i' && event.shiftKey) {
+          if (useDrawingStore.getState().selection) {
+            event.preventDefault()
+            actionsRef.current.onInvertSelection?.()
+          }
+          return
+        }
+        if (lower === 'i') {
+          event.preventDefault()
+          actionsRef.current.onImportImage?.()
           return
         }
         if (lower === 's' && event.shiftKey) {

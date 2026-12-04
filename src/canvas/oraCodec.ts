@@ -158,6 +158,46 @@ export async function decodeImageBytesToDimensions(
   }
 }
 
+/** Decodes an image file and fits it proportionally within maxWidth × maxHeight RGBA pixels. */
+export async function decodeImageBytesToRgbaFit(
+  bytes: Uint8Array,
+  mime: string,
+  maxWidth: number,
+  maxHeight: number,
+): Promise<{ width: number; height: number; pixels: Uint8ClampedArray }> {
+  const copy = new Uint8Array(bytes.byteLength)
+  copy.set(bytes)
+  const blob = new Blob([copy], { type: mime })
+  const bitmap = await createImageBitmap(blob)
+  try {
+    const srcW = Math.max(1, bitmap.width || 1)
+    const srcH = Math.max(1, bitmap.height || 1)
+    const scale = Math.min(1, maxWidth / srcW, maxHeight / srcH)
+    const targetW = Math.max(1, Math.round(srcW * scale))
+    const targetH = Math.max(1, Math.round(srcH * scale))
+
+    const canvas = document.createElement('canvas')
+    canvas.width = targetW
+    canvas.height = targetH
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      canvas.width = 0
+      canvas.height = 0
+      throw new Error('Görsel içe aktarma tuvali oluşturulamadı.')
+    }
+    ctx.drawImage(bitmap, 0, 0, targetW, targetH)
+    try {
+      const pixels = new Uint8ClampedArray(ctx.getImageData(0, 0, targetW, targetH).data)
+      return { width: targetW, height: targetH, pixels }
+    } finally {
+      canvas.width = 0
+      canvas.height = 0
+    }
+  } finally {
+    bitmap.close()
+  }
+}
+
 export async function encodeOraFromLayerCanvases(params: {
   width: number
   height: number

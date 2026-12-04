@@ -53,7 +53,7 @@ export const DEFAULT_PANELS: Record<PanelId, PanelConfig> = {
     title: 'Fırçalar',
     mode: 'normal',
     x: 16,
-    y: 340,
+    y: 380,
   },
 }
 

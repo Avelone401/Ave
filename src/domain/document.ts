@@ -19,7 +19,7 @@ export function extractDocumentNameFromPath(pathOrName: string): string {
   const parts = normalized.split('/')
   const fileName = parts[parts.length - 1]?.trim() ?? ''
   if (!fileName) return DEFAULT_DOCUMENT_NAME
-  const withoutExt = fileName.replace(/\.(ora|png|jpe?g)$/i, '').trim()
+  const withoutExt = fileName.replace(/\.(ora|png|jpe?g|webp|bmp)$/i, '').trim()
   return withoutExt || DEFAULT_DOCUMENT_NAME
 }
 

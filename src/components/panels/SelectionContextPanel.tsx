@@ -12,6 +12,9 @@ export type SelectionContextActions = {
   onDelete: () => void
   onSeparateLayer: () => void
   onCopyToNewLayer: () => void
+  onInvert: () => void
+  onExpand: () => void
+  onContract: () => void
   onFlip: () => void
   onApply: () => void
   onCancel: () => void
@@ -268,6 +271,39 @@ export function SelectionContextPanel({
             </button>
           </div>
         ))}
+
+        <div className={styles.divider} aria-hidden="true" />
+        <div className={styles.refineSection}>
+          <button
+            type="button"
+            className={`${styles.actionButton} ${styles.refineButton}`}
+            disabled={isTransformed}
+            onClick={actions.onInvert}
+            title="Seçimi Ters Çevir (Ctrl+Shift+I)"
+          >
+            <span>Ters Çevir</span>
+          </button>
+          <div className={styles.footerActions}>
+            <button
+              type="button"
+              className={`${styles.actionButton} ${styles.refineButton}`}
+              disabled={isTransformed}
+              onClick={actions.onContract}
+              title="Seçimi 1 px daralt"
+            >
+              <span>Daralt -1</span>
+            </button>
+            <button
+              type="button"
+              className={`${styles.actionButton} ${styles.refineButton}`}
+              disabled={isTransformed}
+              onClick={actions.onExpand}
+              title="Seçimi 1 px genişlet"
+            >
+              <span>Genişlet +1</span>
+            </button>
+          </div>
+        </div>
 
         <div className={styles.divider} aria-hidden="true" />
         <div

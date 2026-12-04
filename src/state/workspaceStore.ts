@@ -158,7 +158,10 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set) => ({
         nextPanels.tools.x === 16 &&
         nextPanels.tools.y === 16 &&
         nextPanels.brushes.x === 16 &&
-        (nextPanels.brushes.y === 228 || nextPanels.brushes.y === 296)
+        (nextPanels.brushes.y === 228 ||
+          nextPanels.brushes.y === 296 ||
+          nextPanels.brushes.y === 340 ||
+          nextPanels.brushes.y === 376)
       ) {
         nextPanels.brushes.y = DEFAULT_PANELS.brushes.y
       }

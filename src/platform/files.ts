@@ -117,13 +117,15 @@ export async function writeOraFile(path: string, bytes: Uint8Array): Promise<boo
   return true
 }
 
-/** Prompts the user to select an `.ora`, `.png`, or `.jpg` file and returns its bytes. */
-export async function openDocumentDialog(): Promise<OpenedDocumentFile | null> {
+async function openFileWithFilters(
+  accept: string,
+  filters: Array<{ name: string; extensions: string[] }>,
+): Promise<OpenedDocumentFile | null> {
   if (!isTauriRuntime()) {
     return new Promise((resolve) => {
       const input = document.createElement('input')
       input.type = 'file'
-      input.accept = '.ora,.png,.jpg,.jpeg'
+      input.accept = accept
       let settled = false
 
       const finish = (value: OpenedDocumentFile | null) => {
@@ -162,11 +164,7 @@ export async function openDocumentDialog(): Promise<OpenedDocumentFile | null> {
 
   const selected = await open({
     multiple: false,
-    filters: [
-      { name: 'Desteklenen Dosyalar', extensions: ['ora', 'png', 'jpg', 'jpeg'] },
-      { name: 'OpenRaster', extensions: ['ora'] },
-      { name: 'Görseller', extensions: ['png', 'jpg', 'jpeg'] },
-    ],
+    filters,
   })
 
   if (!selected || Array.isArray(selected)) return null
@@ -176,6 +174,25 @@ export async function openDocumentDialog(): Promise<OpenedDocumentFile | null> {
     name: basename(selected),
     bytes,
   }
+}
+
+/** Prompts the user to select an `.ora`, `.png`, `.jpg`, `.webp`, or `.bmp` file and returns its bytes. */
+export async function openDocumentDialog(): Promise<OpenedDocumentFile | null> {
+  return openFileWithFilters('.ora,.png,.jpg,.jpeg,.webp,.bmp', [
+    {
+      name: 'Desteklenen Dosyalar',
+      extensions: ['ora', 'png', 'jpg', 'jpeg', 'webp', 'bmp'],
+    },
+    { name: 'OpenRaster', extensions: ['ora'] },
+    { name: 'Görseller', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] },
+  ])
+}
+
+/** Prompts the user to pick an external image to import as a new layer. */
+export async function openImageDialog(): Promise<OpenedDocumentFile | null> {
+  return openFileWithFilters('.png,.jpg,.jpeg,.webp,.bmp', [
+    { name: 'Görseller', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] },
+  ])
 }
 
 /** Writes the atomic `.ora` autosave draft + metadata to Tauri app data directory. */

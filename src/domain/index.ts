@@ -21,16 +21,21 @@ export type {
   SelectionBounds,
   SelectionTransform,
   SelectionMode,
+  SelectionCombineMode,
   CutoutPayload,
   SelectionMask,
   SelectionState,
 } from './selection'
-export type { RegionMaskResult } from './floodFill'
+export type { RegionMaskResult, RegionMaskOptions } from './floodFill'
 export {
   hexToRgbBytes,
+  perceptualColorDistance,
   computeRegionMask,
   buildFillPatchFromMask,
   buildMaskOutlinePath,
+  combineSelectionMasks,
+  invertSelectionMask,
+  morphSelectionMask,
 } from './floodFill'
 export {
   DEFAULT_SELECTION_TRANSFORM,

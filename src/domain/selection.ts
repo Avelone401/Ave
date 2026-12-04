@@ -20,6 +20,8 @@ export type SelectionTransform = {
 
 export type SelectionMode = 'idle' | 'move' | 'scale' | 'rotate'
 
+export type SelectionCombineMode = 'replace' | 'add' | 'subtract'
+
 export type CutoutPayload = {
   cutoutId: string
   width: number

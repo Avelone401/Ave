@@ -72,11 +72,22 @@
 }
 
 .applyButton,
-.cancelButton {
+.cancelButton,
+.refineButton {
   justify-content: center;
   border-color: var(--ave-border);
   background: var(--ave-surface-raised);
   font-weight: 500;
+}
+
+.refineSection {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.refineButton {
+  font-weight: 400;
 }
 
 .divider {

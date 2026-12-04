@@ -7,6 +7,7 @@ import styles from './MenuBar.module.css'
 export type DrawingMenuActions = {
   onNewDocument: () => void
   onOpen: () => void
+  onImportImage: () => void
   onSave: () => void
   onSaveAs: () => void
   onExport: () => void
@@ -19,6 +20,7 @@ export type DrawingMenuActions = {
   onCopy: () => void
   onPaste: () => void
   onDeleteSelection: () => void
+  onInvertSelection: () => void
   onDeselect: () => void
 }
 
@@ -127,6 +129,12 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
           shortcut: 'Ctrl+O',
           onSelect: actions.onOpen,
         },
+        {
+          type: 'item',
+          label: 'Görsel İçe Aktar...',
+          shortcut: 'Ctrl+I',
+          onSelect: actions.onImportImage,
+        },
         { type: 'divider' },
         {
           type: 'item',
@@ -203,6 +211,13 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
           onSelect: actions.onDeleteSelection,
         },
         { type: 'divider' },
+        {
+          type: 'item',
+          label: 'Seçimi Ters Çevir',
+          shortcut: 'Ctrl+Shift+I',
+          disabled: !hasSelection,
+          onSelect: actions.onInvertSelection,
+        },
         {
           type: 'item',
           label: 'Seçimi Kaldır',

@@ -1,5 +1,9 @@
 import { useEffect, useRef, type RefObject } from 'react'
-import { MAX_BRUSH_SIZE, MIN_BRUSH_SIZE } from '@/domain'
+import {
+  MAX_BRUSH_SIZE,
+  MIN_BRUSH_SIZE,
+  type SelectionCombineMode,
+} from '@/domain'
 import { useDrawingStore, useWorkspaceStore } from '@/state'
 import { FloatingPanel } from './FloatingPanel'
 import styles from './ToolPanel.module.css'
@@ -102,11 +106,15 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
   const fillTolerance = useDrawingStore((state) => state.fillTolerance)
   const wandTolerance = useDrawingStore((state) => state.wandTolerance)
   const wandContiguous = useDrawingStore((state) => state.wandContiguous)
+  const wandEdgeAware = useDrawingStore((state) => state.wandEdgeAware)
   const sampleAllLayers = useDrawingStore((state) => state.sampleAllLayers)
+  const selectionCombineMode = useDrawingStore((state) => state.selectionCombineMode)
   const setFillTolerance = useDrawingStore((state) => state.setFillTolerance)
   const setWandTolerance = useDrawingStore((state) => state.setWandTolerance)
   const setWandContiguous = useDrawingStore((state) => state.setWandContiguous)
+  const setWandEdgeAware = useDrawingStore((state) => state.setWandEdgeAware)
   const setSampleAllLayers = useDrawingStore((state) => state.setSampleAllLayers)
+  const setSelectionCombineMode = useDrawingStore((state) => state.setSelectionCombineMode)
 
   const isDraggingSliderRef = useRef(false)
   const cleanupDragRef = useRef<(() => void) | null>(null)
@@ -146,7 +154,13 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
 
   const isBrushOrEraser = tool === 'brush' || tool === 'eraser'
   const isFillOrWand = tool === 'fill' || tool === 'wand'
+  const isSelectionTool = tool === 'select' || tool === 'wand'
   const activeTolerance = tool === 'fill' ? fillTolerance : wandTolerance
+  const combineModes: Array<{ id: SelectionCombineMode; label: string; hint: string }> = [
+    { id: 'replace', label: 'Yeni', hint: 'Yeni seçim' },
+    { id: 'add', label: 'Ekle', hint: 'Seçime ekle (Shift)' },
+    { id: 'subtract', label: 'Çıkar', hint: 'Seçimden çıkar (Alt)' },
+  ]
 
   const compactTools = (
     <div className={styles.compactStack}>
@@ -297,9 +311,31 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
           </>
         )}
 
-        {isFillOrWand && (
+        {isSelectionTool && (
           <>
             <div className={styles.divider} aria-hidden="true" />
+            <div className={styles.combineGroup} role="group" aria-label="Seçim modu">
+              {combineModes.map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  className={`${styles.combineButton} ${
+                    selectionCombineMode === mode.id ? styles.selected : ''
+                  }`}
+                  aria-pressed={selectionCombineMode === mode.id}
+                  title={mode.hint}
+                  onClick={() => setSelectionCombineMode(mode.id)}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {isFillOrWand && (
+          <>
+            {!isSelectionTool && <div className={styles.divider} aria-hidden="true" />}
 
             <div className={styles.sizeSection}>
               <div className={styles.sizeHeader}>
@@ -334,17 +370,31 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
               </div>
 
               {tool === 'wand' && (
-                <div className={styles.optionRow}>
-                  <span className={styles.sizeLabel}>Bitişik</span>
-                  <button
-                    type="button"
-                    className={`${styles.optionToggle} ${wandContiguous ? styles.selected : ''}`}
-                    aria-pressed={wandContiguous}
-                    onClick={() => setWandContiguous(!wandContiguous)}
-                  >
-                    {wandContiguous ? 'Açık' : 'Kapalı'}
-                  </button>
-                </div>
+                <>
+                  <div className={styles.optionRow}>
+                    <span className={styles.sizeLabel}>Bitişik</span>
+                    <button
+                      type="button"
+                      className={`${styles.optionToggle} ${wandContiguous ? styles.selected : ''}`}
+                      aria-pressed={wandContiguous}
+                      onClick={() => setWandContiguous(!wandContiguous)}
+                    >
+                      {wandContiguous ? 'Açık' : 'Kapalı'}
+                    </button>
+                  </div>
+                  <div className={styles.optionRow}>
+                    <span className={styles.sizeLabel}>Kenar</span>
+                    <button
+                      type="button"
+                      className={`${styles.optionToggle} ${wandEdgeAware ? styles.selected : ''}`}
+                      aria-pressed={wandEdgeAware}
+                      title="Dokulu/gradyan arka planlarda kenara duyarlı akıllı taşma"
+                      onClick={() => setWandEdgeAware(!wandEdgeAware)}
+                    >
+                      {wandEdgeAware ? 'Açık' : 'Kapalı'}
+                    </button>
+                  </div>
+                </>
               )}
             </div>
           </>

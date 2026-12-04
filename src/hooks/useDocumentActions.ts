@@ -12,6 +12,7 @@ import {
 import {
   clearAutosaveDraft,
   openDocumentDialog,
+  openImageDialog,
   saveOraAs,
   writeOraFile,
 } from '@/platform/files'
@@ -45,7 +46,13 @@ export async function openDocumentWithDialog(): Promise<boolean> {
       isDirty: false,
     })
   } else {
-    const mime = lower.endsWith('.png') ? 'image/png' : 'image/jpeg'
+    const mime = lower.endsWith('.png')
+      ? 'image/png'
+      : lower.endsWith('.webp')
+        ? 'image/webp'
+        : lower.endsWith('.bmp')
+          ? 'image/bmp'
+          : 'image/jpeg'
     const decoded = await decodeImageBytesToDimensions(opened.bytes, mime)
     const layer = createDefaultLayer(1)
     useDrawingStore.getState().loadDocument({
@@ -124,6 +131,17 @@ export function useDocumentActions(canvasRef: RefObject<CanvasSurfaceHandle | nu
     })
   }, [])
 
+  const handleImportImage = useCallback(() => {
+    void openImageDialog()
+      .then((opened) => {
+        if (!opened) return
+        return canvasRef.current?.importImageFile(opened.name, opened.bytes)
+      })
+      .catch((err) => {
+        console.error('Görsel içe aktarma hatası:', err)
+      })
+  }, [canvasRef])
+
   const handleNewDocument = useCallback(() => {
     void clearAutosaveDraft().catch(() => {})
     openNewDocument()
@@ -132,6 +150,7 @@ export function useDocumentActions(canvasRef: RefObject<CanvasSurfaceHandle | nu
   return {
     onNewDocument: handleNewDocument,
     onOpen: handleOpen,
+    onImportImage: handleImportImage,
     onSave: () => {
       void handleSave().catch((err) => {
         console.error('Kaydetme hatası:', err)

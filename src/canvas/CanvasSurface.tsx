@@ -10,14 +10,20 @@ import {
   DEFAULT_SELECTION_TRANSFORM,
   buildFillPatchFromMask,
   buildMaskOutlinePath,
+  combineSelectionMasks,
   computePolygonBounds,
   computeRegionMask,
   createRectPolygon,
+  extractDocumentNameFromPath,
+  invertSelectionMask,
   isIdentityTransform,
+  morphSelectionMask,
   pointInSelectionBounds,
   simplifyPolygon,
   type CanvasOp,
   type CutoutPayload,
+  type SelectionBounds,
+  type SelectionCombineMode,
   type SelectionMask,
   type SelectionMode,
   type SelectionPoint,
@@ -26,10 +32,12 @@ import {
   type StrokePoint,
   type ViewTransform,
 } from '@/domain'
-import { saveJpeg, savePng } from '@/platform/files'
+import { clearAutosaveDraft, saveJpeg, savePng } from '@/platform/files'
 import { useDrawingStore, useWorkspaceStore } from '@/state'
 import {
   canvasToImageBytes,
+  decodeImageBytesToRgbaFit,
+  decodeOraBytes,
   encodeOraFromLayerCanvases,
 } from './oraCodec'
 import {
@@ -71,6 +79,14 @@ function makeOpId(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
 }
 
+function guessImageMime(fileName: string): string {
+  const lower = fileName.toLowerCase()
+  if (lower.endsWith('.png')) return 'image/png'
+  if (lower.endsWith('.webp')) return 'image/webp'
+  if (lower.endsWith('.bmp')) return 'image/bmp'
+  return 'image/jpeg'
+}
+
 function hexToRgba(hex: string, alpha: number): string {
   const clean = hex.replace('#', '')
   if (clean.length !== 6) return `rgb(35 35 35 / ${alpha})`
@@ -102,6 +118,7 @@ type TransformDragState = {
 export type CanvasSurfaceHandle = {
   exportPng: () => void
   exportJpeg: () => void
+  importImageFile: (name: string, bytes: Uint8Array) => Promise<void>
   serializeOra: () => Promise<Uint8Array>
   hasPendingTransform: () => boolean
   zoomIn: () => void
@@ -110,6 +127,9 @@ export type CanvasSurfaceHandle = {
   fitToViewport: () => void
   startSelectionMode: (mode: SelectionMode) => void
   flipSelection: () => void
+  invertSelection: () => void
+  expandSelection: () => void
+  contractSelection: () => void
   applySelectionTransform: () => void
   cancelSelection: () => void
   deleteSelection: () => void
@@ -136,6 +156,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
 
     const currentStrokeRef = useRef<Stroke | null>(null)
     const activeLassoPointsRef = useRef<SelectionPoint[] | null>(null)
+    const activeCombineModeRef = useRef<SelectionCombineMode>('replace')
     const floatingCutoutRef = useRef<CutoutPayload | null>(null)
     const transformDragRef = useRef<TransformDragState | null>(null)
     const activePointerIdRef = useRef<number | null>(null)
@@ -387,6 +408,105 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       temp.width = 0
       temp.height = 0
       return out
+    }
+
+    function polygonToMask(
+      polygon: SelectionPoint[],
+      bounds: SelectionBounds,
+      docW: number,
+      docH: number,
+    ): SelectionMask | null {
+      if (polygon.length < 3) return null
+      const bx = Math.max(0, Math.floor(bounds.x))
+      const by = Math.max(0, Math.floor(bounds.y))
+      const bw = Math.min(docW - bx, Math.ceil(bounds.x + bounds.width) - bx)
+      const bh = Math.min(docH - by, Math.ceil(bounds.y + bounds.height) - by)
+      if (bw <= 0 || bh <= 0) return null
+
+      const temp = document.createElement('canvas')
+      temp.width = bw
+      temp.height = bh
+      const ctx = temp.getContext('2d')
+      const data = new Uint8Array(bw * bh)
+      if (ctx) {
+        ctx.fillStyle = '#ffffff'
+        ctx.beginPath()
+        ctx.moveTo(polygon[0].x - bx, polygon[0].y - by)
+        for (let i = 1; i < polygon.length; i++) {
+          ctx.lineTo(polygon[i].x - bx, polygon[i].y - by)
+        }
+        ctx.closePath()
+        ctx.fill()
+        const rgba = ctx.getImageData(0, 0, bw, bh).data
+        for (let i = 0; i < data.length; i++) {
+          if (rgba[i * 4 + 3] > 127) data[i] = 255
+        }
+      }
+      temp.width = 0
+      temp.height = 0
+      return { x: bx, y: by, width: bw, height: bh, data }
+    }
+
+    function selectionToMask(
+      sel: SelectionState,
+      docW: number,
+      docH: number,
+    ): SelectionMask | null {
+      if (sel.mask) return sel.mask
+      return polygonToMask(sel.polygon, sel.bounds, docW, docH)
+    }
+
+    function applyMaskSelection(mask: SelectionMask | null, layerId: string) {
+      const store = useDrawingStore.getState()
+      floatingCutoutRef.current = null
+      if (!mask || mask.width <= 0 || mask.height <= 0) {
+        store.clearSelection()
+        return
+      }
+      const bounds = {
+        x: mask.x,
+        y: mask.y,
+        width: mask.width,
+        height: mask.height,
+      }
+      store.setSelection({
+        polygon: createRectPolygon(bounds),
+        bounds,
+        layerId,
+        mode: 'idle',
+        transform: { ...DEFAULT_SELECTION_TRANSFORM },
+        mask,
+        outlinePath: buildMaskOutlinePath(mask),
+      })
+      useWorkspaceStore.getState().setPanelMode('selection', 'normal')
+    }
+
+    async function importImageAsNewLayer(name: string, bytes: Uint8Array) {
+      const store = useDrawingStore.getState()
+      if (store.selection) {
+        commitPendingSelectionTransform()
+        store.clearSelection()
+      }
+      const { width, height, pixels } = await decodeImageBytesToRgbaFit(
+        bytes,
+        guessImageMime(name),
+        store.documentWidth,
+        store.documentHeight,
+      )
+      const layerId = store.addLayer()
+      store.renameLayer(layerId, extractDocumentNameFromPath(name))
+      store.commitOp({
+        kind: 'stamp-cutout',
+        id: makeOpId('import'),
+        layerId,
+        cutoutId: makeOpId('img'),
+        width,
+        height,
+        pixels,
+        x: store.documentWidth / 2,
+        y: store.documentHeight / 2,
+        transform: { ...DEFAULT_SELECTION_TRANSFORM },
+      })
     }
 
     function rebuildLayerBuffersAndComposite() {
@@ -872,12 +992,20 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
 
       const canvasPt = screenToCanvasPoint(event.clientX, event.clientY)
       const activeSel = store.selection
+      const effectiveCombineMode: SelectionCombineMode = event.shiftKey
+        ? 'add'
+        : event.altKey
+          ? 'subtract'
+          : store.selectionCombineMode
 
       // Transform interaction if an active selection is in transform mode or clicked inside bounds.
       if (activeSel) {
+        const allowLassoCombine =
+          store.tool === 'select' && effectiveCombineMode !== 'replace'
         const shouldTransform =
           activeSel.mode !== 'idle' ||
           (store.tool === 'select' &&
+            !allowLassoCombine &&
             pointInSelectionBounds(
               canvasPt.x,
               canvasPt.y,
@@ -917,7 +1045,8 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       }
 
       if (store.tool === 'select') {
-        if (activeSel) {
+        activeCombineModeRef.current = effectiveCombineMode
+        if (activeSel && (effectiveCombineMode === 'replace' || !isIdentityTransform(activeSel.transform))) {
           commitPendingSelectionTransform()
           store.clearSelection()
         }
@@ -979,15 +1108,23 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       }
 
       if (store.tool === 'wand') {
-        if (activeSel) {
-          commitPendingSelectionTransform()
-          store.clearSelection()
-        }
         const w = store.documentWidth
         const h = store.documentHeight
         const seedX = Math.floor(canvasPt.x)
         const seedY = Math.floor(canvasPt.y)
         if (seedX < 0 || seedX >= w || seedY < 0 || seedY >= h) return
+
+        const baseMask =
+          activeSel &&
+          effectiveCombineMode !== 'replace' &&
+          isIdentityTransform(activeSel.transform)
+            ? selectionToMask(activeSel, w, h)
+            : null
+
+        if (activeSel && !baseMask) {
+          commitPendingSelectionTransform()
+          store.clearSelection()
+        }
 
         const pixels = sampleLogicalPixels(store.sampleAllLayers, activeLayer.id, w, h)
         const region = computeRegionMask(
@@ -999,33 +1136,26 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           store.wandTolerance,
           store.wandContiguous,
           null,
+          { edgeAware: store.wandEdgeAware, cleanSpeckles: true },
         )
         if (!region || region.count === 0) return
 
-        const mask: SelectionMask = {
+        const incomingMask: SelectionMask = {
           x: region.x,
           y: region.y,
           width: region.width,
           height: region.height,
           data: region.mask,
         }
-        const bounds = {
-          x: region.x,
-          y: region.y,
-          width: region.width,
-          height: region.height,
-        }
-        floatingCutoutRef.current = null
-        store.setSelection({
-          polygon: createRectPolygon(bounds),
-          bounds,
-          layerId: activeLayer.id,
-          mode: 'idle',
-          transform: { ...DEFAULT_SELECTION_TRANSFORM },
-          mask,
-          outlinePath: buildMaskOutlinePath(mask),
-        })
-        useWorkspaceStore.getState().setPanelMode('selection', 'normal')
+
+        const finalMask =
+          baseMask && effectiveCombineMode !== 'replace'
+            ? combineSelectionMasks(baseMask, incomingMask, effectiveCombineMode)
+            : effectiveCombineMode === 'subtract'
+              ? null
+              : incomingMask
+
+        applyMaskSelection(finalMask, activeLayer.id)
         return
       }
 
@@ -1162,6 +1292,9 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         activeLassoPointsRef.current = null
         setLiveLassoPath(null)
 
+        const combineMode = activeCombineModeRef.current
+        activeCombineModeRef.current = 'replace'
+
         const polygon = simplifyPolygon(raw, 3)
         const bounds = computePolygonBounds(polygon)
         if (bounds) {
@@ -1169,14 +1302,33 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           const activeLayer = store.layers.find((l) => l.id === store.activeLayerId)
           if (activeLayer && activeLayer.visible && !activeLayer.locked) {
             floatingCutoutRef.current = null
-            store.setSelection({
-              polygon,
-              bounds,
-              layerId: activeLayer.id,
-              mode: 'idle',
-              transform: { ...DEFAULT_SELECTION_TRANSFORM },
-            })
-            useWorkspaceStore.getState().setPanelMode('selection', 'normal')
+            const existing = store.selection
+            if (
+              combineMode !== 'replace' &&
+              existing &&
+              isIdentityTransform(existing.transform)
+            ) {
+              const w = store.documentWidth
+              const h = store.documentHeight
+              const baseMask = selectionToMask(existing, w, h)
+              const incomingMask = polygonToMask(polygon, bounds, w, h)
+              if (baseMask && incomingMask) {
+                const combined = combineSelectionMasks(baseMask, incomingMask, combineMode)
+                applyMaskSelection(combined, activeLayer.id)
+                return
+              }
+            }
+
+            if (combineMode !== 'subtract') {
+              store.setSelection({
+                polygon,
+                bounds,
+                layerId: activeLayer.id,
+                mode: 'idle',
+                transform: { ...DEFAULT_SELECTION_TRANSFORM },
+              })
+              useWorkspaceStore.getState().setPanelMode('selection', 'normal')
+            }
           }
         }
         return
@@ -1212,6 +1364,43 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           if (!store.selection) return
           ensureFloatingCutout(store.selection)
           store.flipSelectionHorizontal()
+        },
+        invertSelection: () => {
+          const store = useDrawingStore.getState()
+          const sel = store.selection
+          if (!sel || !isIdentityTransform(sel.transform)) return
+          const mask = selectionToMask(sel, store.documentWidth, store.documentHeight)
+          if (!mask) return
+          const inverted = invertSelectionMask(mask, store.documentWidth, store.documentHeight)
+          applyMaskSelection(inverted, sel.layerId)
+        },
+        expandSelection: () => {
+          const store = useDrawingStore.getState()
+          const sel = store.selection
+          if (!sel || !isIdentityTransform(sel.transform)) return
+          const mask = selectionToMask(sel, store.documentWidth, store.documentHeight)
+          if (!mask) return
+          const expanded = morphSelectionMask(
+            mask,
+            store.documentWidth,
+            store.documentHeight,
+            'expand',
+          )
+          applyMaskSelection(expanded, sel.layerId)
+        },
+        contractSelection: () => {
+          const store = useDrawingStore.getState()
+          const sel = store.selection
+          if (!sel || !isIdentityTransform(sel.transform)) return
+          const mask = selectionToMask(sel, store.documentWidth, store.documentHeight)
+          if (!mask) return
+          const contracted = morphSelectionMask(
+            mask,
+            store.documentWidth,
+            store.documentHeight,
+            'contract',
+          )
+          applyMaskSelection(contracted, sel.layerId)
         },
         applySelectionTransform: () => {
           commitPendingSelectionTransform()
@@ -1389,6 +1578,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
             (bytes) => saveJpeg(bytes, `${documentName}.jpg`),
           )
         },
+        importImageFile: (name, bytes) => importImageAsNewLayer(name, bytes),
         serializeOra: async () => {
           if (loadingBitmapsPromiseRef.current) {
             await loadingBitmapsPromiseRef.current
@@ -1468,6 +1658,41 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           })()
         : null
 
+    async function handleDrop(event: React.DragEvent<HTMLDivElement>) {
+      event.preventDefault()
+      const file = event.dataTransfer?.files?.[0]
+      if (!file) return
+      const lower = file.name.toLowerCase()
+      const bytes = new Uint8Array(await file.arrayBuffer())
+
+      if (lower.endsWith('.ora')) {
+        const parsed = await decodeOraBytes(bytes)
+        useDrawingStore.getState().loadDocument({
+          width: parsed.width,
+          height: parsed.height,
+          dpi: parsed.dpi,
+          layers: parsed.layers.map((item) => item.layer),
+          activeLayerId: parsed.activeLayerId,
+          activeBrushId: parsed.activeBrushId,
+          filePath: null,
+          documentName: extractDocumentNameFromPath(file.name),
+          layerBitmaps: parsed.layers.map((item) => ({
+            layerId: item.layer.id,
+            pngBytes: item.pngBytes,
+            offsetX: item.offsetX,
+            offsetY: item.offsetY,
+          })),
+          isDirty: false,
+        })
+        await clearAutosaveDraft().catch(() => {})
+        return
+      }
+
+      if (/\.(png|jpe?g|webp|bmp)$/i.test(lower)) {
+        await importImageAsNewLayer(file.name, bytes)
+      }
+    }
+
     return (
       <div
         ref={viewportRef}
@@ -1478,6 +1703,12 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         onPointerCancel={handlePointerUp}
         onPointerLeave={() => {
           lastPointerViewportRef.current = null
+        }}
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={(event) => {
+          void handleDrop(event).catch((err) => {
+            console.error('Sürükle-bırak içe aktarma hatası:', err)
+          })
         }}
       >
         <div

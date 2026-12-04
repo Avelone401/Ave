@@ -25,6 +25,7 @@ import {
   type HsvColor,
   type Layer,
   type LoadedLayerBitmap,
+  type SelectionCombineMode,
   type SelectionMode,
   type SelectionState,
   type SelectionTransform,
@@ -135,7 +136,9 @@ type DrawingState = {
   fillTolerance: number
   wandTolerance: number
   wandContiguous: boolean
+  wandEdgeAware: boolean
   sampleAllLayers: boolean
+  selectionCombineMode: SelectionCombineMode
   sizePreviewVisible: boolean
   sizePreviewToken: number
   // Bumped by reset()/loadDocument() so the canvas layer can notice a fresh
@@ -153,7 +156,9 @@ type DrawingActions = {
   setFillTolerance: (tolerance: number) => void
   setWandTolerance: (tolerance: number) => void
   setWandContiguous: (contiguous: boolean) => void
+  setWandEdgeAware: (enabled: boolean) => void
   setSampleAllLayers: (enabled: boolean) => void
+  setSelectionCombineMode: (mode: SelectionCombineMode) => void
   setLayerThumbnails: (thumbs: Record<string, string>) => void
   hydrateBrushPreset: (id?: BrushKind) => void
   pickColor: (hsv: HsvColor) => void
@@ -225,9 +230,11 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
   loadedLayerBitmaps: [],
   layerThumbnails: {},
   fillTolerance: 24,
-  wandTolerance: 24,
+  wandTolerance: 15,
   wandContiguous: true,
+  wandEdgeAware: true,
   sampleAllLayers: false,
+  selectionCombineMode: 'replace',
   sizePreviewVisible: false,
   sizePreviewToken: 0,
   resetToken: 0,
@@ -288,7 +295,11 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
 
   setWandContiguous: (contiguous) => set({ wandContiguous: Boolean(contiguous) }),
 
+  setWandEdgeAware: (enabled) => set({ wandEdgeAware: Boolean(enabled) }),
+
   setSampleAllLayers: (enabled) => set({ sampleAllLayers: Boolean(enabled) }),
+
+  setSelectionCombineMode: (mode) => set({ selectionCombineMode: mode }),
 
   setLayerThumbnails: (thumbs) => set({ layerThumbnails: thumbs }),
 
