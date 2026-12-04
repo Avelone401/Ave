@@ -37,6 +37,7 @@ import {
   type Stroke,
   type Tool,
   type ViewTransform,
+  type WandColorMode,
 } from '@/domain'
 
 const MAX_OPS = 100
@@ -143,6 +144,8 @@ type DrawingState = {
   wandTolerance: number
   wandContiguous: boolean
   wandEdgeAware: boolean
+  wandColorMode: WandColorMode
+  wandDenoise: boolean
   sampleAllLayers: boolean
   selectionCombineMode: SelectionCombineMode
   sizePreviewVisible: boolean
@@ -165,6 +168,8 @@ type DrawingActions = {
   setWandTolerance: (tolerance: number) => void
   setWandContiguous: (contiguous: boolean) => void
   setWandEdgeAware: (enabled: boolean) => void
+  setWandColorMode: (mode: WandColorMode) => void
+  setWandDenoise: (enabled: boolean) => void
   setSampleAllLayers: (enabled: boolean) => void
   setSelectionCombineMode: (mode: SelectionCombineMode) => void
   setLayerThumbnails: (thumbs: Record<string, string>) => void
@@ -242,6 +247,8 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
   wandTolerance: 15,
   wandContiguous: true,
   wandEdgeAware: true,
+  wandColorMode: 'perceptual',
+  wandDenoise: false,
   sampleAllLayers: false,
   selectionCombineMode: 'replace',
   sizePreviewVisible: false,
@@ -319,6 +326,10 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
   setWandContiguous: (contiguous) => set({ wandContiguous: Boolean(contiguous) }),
 
   setWandEdgeAware: (enabled) => set({ wandEdgeAware: Boolean(enabled) }),
+
+  setWandColorMode: (wandColorMode) => set({ wandColorMode }),
+
+  setWandDenoise: (enabled) => set({ wandDenoise: Boolean(enabled) }),
 
   setSampleAllLayers: (enabled) => set({ sampleAllLayers: Boolean(enabled) }),
 

@@ -67,10 +67,15 @@ export type {
   SelectionMask,
   SelectionState,
 } from './selection'
-export type { RegionMaskResult, RegionMaskOptions } from './floodFill'
+export type { RegionMaskResult, RegionMaskOptions, WandColorMode } from './floodFill'
 export {
   hexToRgbBytes,
   perceptualColorDistance,
+  rgbToOklab,
+  oklabColorDistance,
+  hueChromaColorDistance,
+  denoiseRgbaBilateral3x3,
+  defringeRgbaEdges,
   computeRegionMask,
   buildFillPatchFromMask,
   buildMaskOutlinePath,
@@ -78,6 +83,8 @@ export {
   invertSelectionMask,
   morphSelectionMask,
 } from './floodFill'
+export type { BackgroundRemovalOptions, BackgroundRemovalResult } from './backgroundRemoval'
+export { removeBackgroundBorderSeeds } from './backgroundRemoval'
 export {
   DEFAULT_SELECTION_TRANSFORM,
   isIdentityTransform,

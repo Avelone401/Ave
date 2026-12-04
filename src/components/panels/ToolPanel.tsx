@@ -4,6 +4,7 @@ import {
   MIN_BRUSH_SIZE,
   hsvToHex,
   type SelectionCombineMode,
+  type WandColorMode,
 } from '@/domain'
 import { useDrawingStore, useWorkspaceStore } from '@/state'
 import { FloatingPanel } from './FloatingPanel'
@@ -11,6 +12,8 @@ import styles from './ToolPanel.module.css'
 
 type ToolPanelProps = {
   containerRef: RefObject<HTMLDivElement | null>
+  onDefringe?: () => void
+  onRemoveBackground?: () => void
 }
 
 function BrushIcon() {
@@ -107,7 +110,11 @@ function EyedropperIcon() {
 }
 
 /** Left floating tool panel with brush, eraser, bucket fill, lasso, magic wand, and active tool options. */
-export function ToolPanel({ containerRef }: ToolPanelProps) {
+export function ToolPanel({
+  containerRef,
+  onDefringe,
+  onRemoveBackground,
+}: ToolPanelProps) {
   const tool = useDrawingStore((state) => state.tool)
   const setTool = useDrawingStore((state) => state.setTool)
   const activeSize = useDrawingStore((state) =>
@@ -121,6 +128,8 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
   const wandTolerance = useDrawingStore((state) => state.wandTolerance)
   const wandContiguous = useDrawingStore((state) => state.wandContiguous)
   const wandEdgeAware = useDrawingStore((state) => state.wandEdgeAware)
+  const wandColorMode = useDrawingStore((state) => state.wandColorMode)
+  const wandDenoise = useDrawingStore((state) => state.wandDenoise)
   const sampleAllLayers = useDrawingStore((state) => state.sampleAllLayers)
   const selectionCombineMode = useDrawingStore((state) => state.selectionCombineMode)
   const currentColor = useDrawingStore((state) => state.currentColor)
@@ -128,6 +137,8 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
   const setWandTolerance = useDrawingStore((state) => state.setWandTolerance)
   const setWandContiguous = useDrawingStore((state) => state.setWandContiguous)
   const setWandEdgeAware = useDrawingStore((state) => state.setWandEdgeAware)
+  const setWandColorMode = useDrawingStore((state) => state.setWandColorMode)
+  const setWandDenoise = useDrawingStore((state) => state.setWandDenoise)
   const setSampleAllLayers = useDrawingStore((state) => state.setSampleAllLayers)
   const setSelectionCombineMode = useDrawingStore((state) => state.setSelectionCombineMode)
 
@@ -176,6 +187,11 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
     { id: 'replace', label: 'Yeni', hint: 'Yeni seçim' },
     { id: 'add', label: 'Ekle', hint: 'Seçime ekle (Shift)' },
     { id: 'subtract', label: 'Çıkar', hint: 'Seçimden çıkar (Alt)' },
+  ]
+  const wandColorModes: Array<{ id: WandColorMode; label: string; hint: string }> = [
+    { id: 'perceptual', label: 'Algısal', hint: 'Dengeli RGB renk mesafesi' },
+    { id: 'hue', label: 'Ton', hint: 'Işık/gölgeye dayanıklı renk tonu seçimi' },
+    { id: 'oklab', label: 'OKLab', hint: 'Algısal olarak eşit OKLab uzayı' },
   ]
 
   const compactTools = (
@@ -245,7 +261,7 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
       title="Araçlar"
       containerRef={containerRef}
       defaultAnchor="top-left"
-      minWidth={168}
+      minWidth={176}
       maxWidth={240}
       smallContent={compactTools}
     >
@@ -446,6 +462,65 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
                       {wandEdgeAware ? 'Açık' : 'Kapalı'}
                     </button>
                   </div>
+                  <div className={styles.optionRow}>
+                    <span className={styles.sizeLabel}>Düşük Kalite</span>
+                    <button
+                      type="button"
+                      className={`${styles.optionToggle} ${wandDenoise ? styles.selected : ''}`}
+                      aria-pressed={wandDenoise}
+                      title="JPEG/gürültülü görsellerde kenar koruyucu yumuşatma"
+                      onClick={() => setWandDenoise(!wandDenoise)}
+                    >
+                      {wandDenoise ? 'Açık' : 'Kapalı'}
+                    </button>
+                  </div>
+                  <div className={styles.modeSection}>
+                    <span className={styles.sizeLabel}>Algılama Modu</span>
+                    <div
+                      className={styles.combineGroup}
+                      role="group"
+                      aria-label="Renk algılama modu"
+                    >
+                      {wandColorModes.map((mode) => (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          className={`${styles.combineButton} ${
+                            wandColorMode === mode.id ? styles.selected : ''
+                          }`}
+                          aria-pressed={wandColorMode === mode.id}
+                          title={mode.hint}
+                          onClick={() => setWandColorMode(mode.id)}
+                        >
+                          {mode.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {(onDefringe || onRemoveBackground) && (
+                    <div className={styles.wandActionStack}>
+                      {onDefringe && (
+                        <button
+                          type="button"
+                          className={styles.wandActionButton}
+                          title="Katman kenarlarındaki parlak arka plan saçağını (halo) temizle"
+                          onClick={onDefringe}
+                        >
+                          Saçak Sil
+                        </button>
+                      )}
+                      {onRemoveBackground && (
+                        <button
+                          type="button"
+                          className={styles.wandActionButton}
+                          title="Kenar renginden arka planı otomatik kaldır ve saçağı temizle"
+                          onClick={onRemoveBackground}
+                        >
+                          Arka Plan Sil
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </>
               )}
             </div>

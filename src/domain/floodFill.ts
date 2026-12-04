@@ -1,5 +1,7 @@
 import type { SelectionCombineMode, SelectionMask } from './selection'
 
+export type WandColorMode = 'perceptual' | 'hue' | 'oklab'
+
 export type RegionMaskResult = {
   mask: Uint8Array
   x: number
@@ -12,6 +14,8 @@ export type RegionMaskResult = {
 export type RegionMaskOptions = {
   edgeAware?: boolean
   cleanSpeckles?: boolean
+  colorMode?: WandColorMode
+  denoise?: boolean
 }
 
 /** Converts `#RRGGBB` hex color string into `[r, g, b]` bytes. */
@@ -55,6 +59,306 @@ export function perceptualColorDistance(
     ) / 3
   const maxChannel = Math.max(Math.abs(dr), Math.abs(dg), Math.abs(db), da)
   return Math.max(colorDist, maxChannel * 0.85, da)
+}
+
+function srgbByteToLinear(byte: number): number {
+  const c = byte / 255
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+}
+
+/** Converts sRGB bytes `[0..255]` into OKLab `[L, a, b]` coordinates. */
+export function rgbToOklab(r: number, g: number, b: number): [number, number, number] {
+  const lr = srgbByteToLinear(r)
+  const lg = srgbByteToLinear(g)
+  const lb = srgbByteToLinear(b)
+
+  const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb)
+  const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb)
+  const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb)
+
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ]
+}
+
+/** Perceptually uniform OKLab distance normalized to `0..255`. */
+export function oklabColorDistance(
+  r1: number,
+  g1: number,
+  b1: number,
+  a1: number,
+  r2: number,
+  g2: number,
+  b2: number,
+  a2: number,
+): number {
+  const da = Math.abs(a1 - a2)
+  if (a1 === 0 && a2 === 0) return 0
+  if (a1 === 0 || a2 === 0) return Math.max(da, 255)
+
+  const [L1, oa1, ob1] = rgbToOklab(r1, g1, b1)
+  const [L2, oa2, ob2] = rgbToOklab(r2, g2, b2)
+  const dL = L1 - L2
+  const dA = oa1 - oa2
+  const dB = ob1 - ob2
+  const dist = Math.sqrt(dL * dL + 3.2 * (dA * dA + dB * dB)) * 255
+  return Math.max(Math.min(255, dist), da)
+}
+
+/**
+ * Lighting-tolerant Hue/Chroma distance in OKLab normalized to `0..255`.
+ * Groups shaded/lit variations of the same hue while separating distinct hues.
+ */
+export function hueChromaColorDistance(
+  r1: number,
+  g1: number,
+  b1: number,
+  a1: number,
+  r2: number,
+  g2: number,
+  b2: number,
+  a2: number,
+): number {
+  const da = Math.abs(a1 - a2)
+  if (a1 === 0 && a2 === 0) return 0
+  if (a1 === 0 || a2 === 0) return Math.max(da, 255)
+
+  const [L1, oa1, ob1] = rgbToOklab(r1, g1, b1)
+  const [L2, oa2, ob2] = rgbToOklab(r2, g2, b2)
+  const c1 = Math.hypot(oa1, ob1)
+  const c2 = Math.hypot(oa2, ob2)
+  const dL = L1 - L2
+  const dA = oa1 - oa2
+  const dB = ob1 - ob2
+
+  let dist: number
+  if (c1 > 0.025 && c2 > 0.025) {
+    // Compare normalized chroma directions + mild lightness weight
+    const na1 = oa1 / c1
+    const nb1 = ob1 / c1
+    const na2 = oa2 / c2
+    const nb2 = ob2 / c2
+    const dirDiff = Math.hypot(na1 - na2, nb1 - nb2)
+    const chromaDiff = Math.abs(c1 - c2)
+    dist = (dirDiff * 0.65 + chromaDiff * 1.15 + Math.abs(dL) * 0.28) * 255
+  } else {
+    dist = Math.hypot(dL * 0.9, dA * 2.2, dB * 2.2) * 255
+  }
+  return Math.max(Math.min(255, dist), da)
+}
+
+function getDistanceFn(mode: WandColorMode | undefined) {
+  if (mode === 'hue') return hueChromaColorDistance
+  if (mode === 'oklab') return oklabColorDistance
+  return perceptualColorDistance
+}
+
+/** Fast 3x3 edge-preserving bilateral smooth for JPEG/grainy selection masks. */
+export function denoiseRgbaBilateral3x3(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+  sigmaColor = 32,
+): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(pixels.length)
+  if (width <= 0 || height <= 0) return out
+  const thresh = Math.max(4, sigmaColor)
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const cOff = (y * width + x) * 4
+      const cr = pixels[cOff]
+      const cg = pixels[cOff + 1]
+      const cb = pixels[cOff + 2]
+      const ca = pixels[cOff + 3]
+
+      if (ca === 0) {
+        out[cOff] = cr
+        out[cOff + 1] = cg
+        out[cOff + 2] = cb
+        out[cOff + 3] = 0
+        continue
+      }
+
+      let sr = cr * 2
+      let sg = cg * 2
+      let sb = cb * 2
+      let wSum = 2
+
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = y + dy
+        if (ny < 0 || ny >= height) continue
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue
+          const nx = x + dx
+          if (nx < 0 || nx >= width) continue
+          const nOff = (ny * width + nx) * 4
+          const na = pixels[nOff + 3]
+          if (na < 16) continue
+          const nr = pixels[nOff]
+          const ng = pixels[nOff + 1]
+          const nb = pixels[nOff + 2]
+          const diff = Math.max(Math.abs(nr - cr), Math.abs(ng - cg), Math.abs(nb - cb))
+          if (diff <= thresh) {
+            sr += nr
+            sg += ng
+            sb += nb
+            wSum += 1
+          }
+        }
+      }
+
+      out[cOff] = Math.round(sr / wSum)
+      out[cOff + 1] = Math.round(sg / wSum)
+      out[cOff + 2] = Math.round(sb / wSum)
+      out[cOff + 3] = ca
+    }
+  }
+  return out
+}
+
+/**
+ * Removes bright/tinted background halos ("saçak") along foreground transparency boundaries
+ * using interior foreground color decontamination and outer fringe alpha cleanup.
+ */
+export function defringeRgbaEdges(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+  radius = 2,
+  strength = 0.85,
+): Uint8ClampedArray {
+  const total = width * height
+  const out = new Uint8ClampedArray(pixels)
+  if (width <= 0 || height <= 0 || pixels.length < total * 4) return out
+
+  const rBound = Math.max(1, Math.min(4, Math.round(radius)))
+  const clampStrength = Math.min(1, Math.max(0, strength))
+  const cleanMask = new Uint8Array(total)
+
+  // Step 1: Identify clean opaque interior pixels not touching semi/transparent fringes.
+  for (let y = 0; y < height; y++) {
+    const rowOff = y * width
+    for (let x = 0; x < width; x++) {
+      const idx = rowOff + x
+      const a = pixels[idx * 4 + 3]
+      if (a < 245) continue
+      const leftA = x > 0 ? pixels[(idx - 1) * 4 + 3] : a
+      const rightA = x + 1 < width ? pixels[(idx + 1) * 4 + 3] : a
+      const upA = y > 0 ? pixels[(idx - width) * 4 + 3] : a
+      const downA = y + 1 < height ? pixels[(idx + width) * 4 + 3] : a
+      if (leftA >= 220 && rightA >= 220 && upA >= 220 && downA >= 220) {
+        cleanMask[idx] = 1
+      }
+    }
+  }
+
+  // Step 2: Decontaminate semi-transparent and 1..radius boundary foreground pixels.
+  const searchR = rBound + 2
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const idx = y * width + x
+      if (cleanMask[idx]) continue
+      const off = idx * 4
+      const a = pixels[off + 3]
+      if (a === 0) continue
+
+      let nearTrans = a < 235
+      if (!nearTrans) {
+        for (let dy = -rBound; dy <= rBound && !nearTrans; dy++) {
+          const ny = y + dy
+          if (ny < 0 || ny >= height) continue
+          for (let dx = -rBound; dx <= rBound; dx++) {
+            const nx = x + dx
+            if (nx < 0 || nx >= width) continue
+            if (pixels[(ny * width + nx) * 4 + 3] < 200) {
+              nearTrans = true
+              break
+            }
+          }
+        }
+      }
+      if (!nearTrans) continue
+
+      let sumR = 0
+      let sumG = 0
+      let sumB = 0
+      let sumW = 0
+
+      // Prefer verified clean interior pixels first.
+      for (let dy = -searchR; dy <= searchR; dy++) {
+        const ny = y + dy
+        if (ny < 0 || ny >= height) continue
+        for (let dx = -searchR; dx <= searchR; dx++) {
+          const nx = x + dx
+          if (nx < 0 || nx >= width) continue
+          const nIdx = ny * width + nx
+          if (!cleanMask[nIdx]) continue
+          const w = 1 / (dx * dx + dy * dy + 0.5)
+          const nOff = nIdx * 4
+          sumR += pixels[nOff] * w
+          sumG += pixels[nOff + 1] * w
+          sumB += pixels[nOff + 2] * w
+          sumW += w
+        }
+      }
+
+      // Fallback for ultra-thin strokes (<2px wide): borrow from more opaque neighbors.
+      if (sumW === 0) {
+        for (let dy = -searchR; dy <= searchR; dy++) {
+          const ny = y + dy
+          if (ny < 0 || ny >= height) continue
+          for (let dx = -searchR; dx <= searchR; dx++) {
+            const nx = x + dx
+            if (nx < 0 || nx >= width) continue
+            const nIdx = ny * width + nx
+            const nOff = nIdx * 4
+            const na = pixels[nOff + 3]
+            if (na < Math.max(190, a + 25)) continue
+            const w = (na / 255) / (dx * dx + dy * dy + 0.5)
+            sumR += pixels[nOff] * w
+            sumG += pixels[nOff + 1] * w
+            sumB += pixels[nOff + 2] * w
+            sumW += w
+          }
+        }
+      }
+
+      if (sumW === 0) continue
+      const cleanR = sumR / sumW
+      const cleanG = sumG / sumW
+      const cleanB = sumB / sumW
+      const curR = pixels[off]
+      const curG = pixels[off + 1]
+      const curB = pixels[off + 2]
+
+      const colorDist = perceptualColorDistance(curR, curG, curB, 255, cleanR, cleanG, cleanB, 255)
+      if (colorDist <= 14) continue
+
+      const distFactor = Math.min(1, Math.max(0.45, (colorDist - 12) / 55))
+      const alphaBoost = a < 180 ? 1 : 0.9
+      const blend = Math.min(1, clampStrength * distFactor * alphaBoost)
+      out[off] = Math.round(curR * (1 - blend) + cleanR * blend)
+      out[off + 1] = Math.round(curG * (1 - blend) + cleanG * blend)
+      out[off + 2] = Math.round(curB * (1 - blend) + cleanB * blend)
+
+      if (a < 96 && colorDist > 38) {
+        const nextA = Math.round(a * (1 - clampStrength * 0.7))
+        if (nextA < 12) {
+          out[off] = 0
+          out[off + 1] = 0
+          out[off + 2] = 0
+          out[off + 3] = 0
+        } else {
+          out[off + 3] = nextA
+        }
+      }
+    }
+  }
+
+  return out
 }
 
 function cropBinaryGridToMask(
@@ -126,15 +430,20 @@ export function computeRegionMask(
   const clampedTol = Math.min(100, Math.max(0, tolerance))
   const edgeAware = Boolean(options?.edgeAware)
   const cleanSpeckles = Boolean(options?.cleanSpeckles)
+  const colorMode = options?.colorMode ?? 'perceptual'
+  const distanceFn = getDistanceFn(colorMode)
+  const samplePixels = options?.denoise
+    ? denoiseRgbaBilateral3x3(pixels, width, height)
+    : pixels
   const maxDelta = edgeAware
     ? (clampedTol / 100) * 200
     : Math.round((clampedTol / 100) * 255)
 
   const seedOffset = seedPixelIdx * 4
-  let tr = pixels[seedOffset]
-  let tg = pixels[seedOffset + 1]
-  let tb = pixels[seedOffset + 2]
-  let ta = pixels[seedOffset + 3]
+  let tr = samplePixels[seedOffset]
+  let tg = samplePixels[seedOffset + 1]
+  let tb = samplePixels[seedOffset + 2]
+  let ta = samplePixels[seedOffset + 3]
 
   // In edge-aware mode, sample a clean 3x3 average near the seed to resist JPEG/photo grain.
   if (edgeAware && ta > 0) {
@@ -150,22 +459,22 @@ export function computeRegionMask(
         const nx = sx + dx
         if (nx < 0 || nx >= width) continue
         const off = (ny * width + nx) * 4
-        if (pixels[off + 3] === 0) continue
-        const d = perceptualColorDistance(
+        if (samplePixels[off + 3] === 0) continue
+        const d = distanceFn(
           tr,
           tg,
           tb,
           ta,
-          pixels[off],
-          pixels[off + 1],
-          pixels[off + 2],
-          pixels[off + 3],
+          samplePixels[off],
+          samplePixels[off + 1],
+          samplePixels[off + 2],
+          samplePixels[off + 3],
         )
         if (d <= 24) {
-          sr += pixels[off]
-          sg += pixels[off + 1]
-          sb += pixels[off + 2]
-          sa += pixels[off + 3]
+          sr += samplePixels[off]
+          sg += samplePixels[off + 1]
+          sb += samplePixels[off + 2]
+          sa += samplePixels[off + 3]
           n++
         }
       }
@@ -185,16 +494,16 @@ export function computeRegionMask(
   const matchesSeedOnly = (pixelIdx: number): boolean => {
     if (clipMask && clipMask[pixelIdx] === 0) return false
     const off = pixelIdx * 4
-    const a = pixels[off + 3]
+    const a = samplePixels[off + 3]
     if (ta === 0) return a <= maxDelta
-    const dist = perceptualColorDistance(
+    const dist = distanceFn(
       tr,
       tg,
       tb,
       ta,
-      pixels[off],
-      pixels[off + 1],
-      pixels[off + 2],
+      samplePixels[off],
+      samplePixels[off + 1],
+      samplePixels[off + 2],
       a,
     )
     return dist <= maxDelta
@@ -203,17 +512,17 @@ export function computeRegionMask(
   const matchesFromNeighbor = (fromIdx: number, toIdx: number): boolean => {
     if (clipMask && clipMask[toIdx] === 0) return false
     const toOff = toIdx * 4
-    const a = pixels[toOff + 3]
+    const a = samplePixels[toOff + 3]
     if (ta === 0) return a <= maxDelta
 
-    const distFromSeed = perceptualColorDistance(
+    const distFromSeed = distanceFn(
       tr,
       tg,
       tb,
       ta,
-      pixels[toOff],
-      pixels[toOff + 1],
-      pixels[toOff + 2],
+      samplePixels[toOff],
+      samplePixels[toOff + 1],
+      samplePixels[toOff + 2],
       a,
     )
 
@@ -222,14 +531,14 @@ export function computeRegionMask(
     }
 
     const fromOff = fromIdx * 4
-    const stepDist = perceptualColorDistance(
-      pixels[fromOff],
-      pixels[fromOff + 1],
-      pixels[fromOff + 2],
-      pixels[fromOff + 3],
-      pixels[toOff],
-      pixels[toOff + 1],
-      pixels[toOff + 2],
+    const stepDist = distanceFn(
+      samplePixels[fromOff],
+      samplePixels[fromOff + 1],
+      samplePixels[fromOff + 2],
+      samplePixels[fromOff + 3],
+      samplePixels[toOff],
+      samplePixels[toOff + 1],
+      samplePixels[toOff + 2],
       a,
     )
 

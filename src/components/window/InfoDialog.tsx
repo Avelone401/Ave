@@ -64,7 +64,7 @@ export function InfoDialog({ kind, onClose }: InfoDialogProps) {
         <div className={styles.body}>
           {kind === 'about' ? (
             <div className={styles.aboutContent}>
-              <p className={styles.aboutName}>Ave v1.4</p>
+              <p className={styles.aboutName}>Ave v1.5</p>
               <p className={styles.aboutText}>
                 Hızlı günlük eskizler için tasarlanmış hafif, dikkat dağıtmayan masaüstü çizim
                 uygulaması.

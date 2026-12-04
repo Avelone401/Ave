@@ -9,7 +9,9 @@
   border-bottom: 1px solid var(--ave-border);
   user-select: none;
   flex-shrink: 0;
-  overflow: hidden;
+  position: relative;
+  z-index: 30;
+  overflow: visible;
 }
 
 .leading {

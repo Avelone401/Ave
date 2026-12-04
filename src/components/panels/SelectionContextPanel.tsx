@@ -15,6 +15,7 @@ export type SelectionContextActions = {
   onInvert: () => void
   onExpand: () => void
   onContract: () => void
+  onDefringe: () => void
   onFlip: () => void
   onApply: () => void
   onCancel: () => void
@@ -303,6 +304,15 @@ export function SelectionContextPanel({
               <span>Genişlet +1</span>
             </button>
           </div>
+          <button
+            type="button"
+            className={`${styles.actionButton} ${styles.refineButton}`}
+            disabled={isTransformed}
+            onClick={actions.onDefringe}
+            title="Kenarlardaki arka plan saçağını / haloyu temizle"
+          >
+            <span>Saçak Temizle</span>
+          </button>
         </div>
 
         <div className={styles.divider} aria-hidden="true" />

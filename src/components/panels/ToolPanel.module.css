@@ -224,6 +224,42 @@
   border-color: var(--ave-border-strong);
 }
 
+.modeSection {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.wandActionStack {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  margin-top: 3px;
+  padding-top: 4px;
+  border-top: 1px solid var(--ave-border-subtle);
+}
+
+.wandActionButton {
+  composes: focusRing from '../../styles/global.module.css';
+  height: 22px;
+  padding: 0 2px;
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  font-size: 10.5px;
+  color: var(--ave-text);
+  cursor: var(--ave-cursor-pointer);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wandActionButton:hover {
+  background: var(--ave-surface-overlay);
+  border-color: var(--ave-border-strong);
+}
+
 @media (max-height: 760px) {
   .normalStack {
     min-width: 144px;

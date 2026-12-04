@@ -31,6 +31,8 @@ export type DrawingMenuActions = {
   lastEffectLabel: string | null
   onQuickInvert: () => void
   onQuickGrayscale: () => void
+  onDefringe: () => void
+  onRemoveBackground: () => void
 }
 
 type MenuId =
@@ -359,6 +361,17 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
           label: 'Katmanı Aşağı Taşı',
           disabled: !canMoveDown,
           onSelect: () => moveActiveLayer(-1),
+        },
+        { type: 'divider' },
+        {
+          type: 'item',
+          label: 'Saçak Temizle (Defringe)',
+          onSelect: actions.onDefringe,
+        },
+        {
+          type: 'item',
+          label: 'Arka Planı Kaldır',
+          onSelect: actions.onRemoveBackground,
         },
       ],
     },

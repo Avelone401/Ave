@@ -16,6 +16,7 @@ import {
   computePolygonBounds,
   computeRegionMask,
   createRectPolygon,
+  defringeRgbaEdges,
   extractDocumentNameFromPath,
   findEffectById,
   getDefaultEffectParams,
@@ -23,6 +24,7 @@ import {
   isIdentityTransform,
   morphSelectionMask,
   pointInSelectionBounds,
+  removeBackgroundBorderSeeds,
   runLocalEffect,
   simplifyPolygon,
   type BrushKind,
@@ -154,6 +156,8 @@ export type CanvasSurfaceHandle = {
   pasteClipboard: () => void
   separateSelectionToNewLayer: () => void
   copySelectionToNewLayer: () => void
+  defringeActiveLayer: (radius?: number) => void
+  removeBackgroundActiveLayer: () => void
   captureThumbnailDataUrl: (maxSize?: number) => string | null
   captureEffectTarget: (layerId?: string) => CapturedEffectTarget | null
   setEffectPreview: (
@@ -1200,7 +1204,12 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           store.wandTolerance,
           store.wandContiguous,
           null,
-          { edgeAware: store.wandEdgeAware, cleanSpeckles: true },
+          {
+            edgeAware: store.wandEdgeAware,
+            cleanSpeckles: true,
+            colorMode: store.wandColorMode,
+            denoise: store.wandDenoise,
+          },
         )
         if (!region || region.count === 0) return
 
@@ -1629,6 +1638,68 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
             transform: { ...sel.transform },
           })
           store.clearSelection()
+        },
+        defringeActiveLayer: (radius = 2) => {
+          commitPendingSelectionTransform()
+          rebuildLayerBuffersAndComposite()
+          const state = useDrawingStore.getState()
+          const activeLayer = state.layers.find((l) => l.id === state.activeLayerId)
+          if (!activeLayer || activeLayer.locked) return
+
+          const w = state.documentWidth
+          const h = state.documentHeight
+          const orig = sampleLogicalPixels(false, activeLayer.id, w, h)
+          const cleaned = defringeRgbaEdges(orig, w, h, radius, 0.88)
+          const sel = state.selection
+          const mask =
+            sel && sel.layerId === activeLayer.id
+              ? (sel.mask ?? polygonToMask(sel.polygon, sel.bounds, w, h))
+              : null
+          const finalPixels = mask
+            ? compositeEffectWithSelection(orig, cleaned, w, h, mask)
+            : cleaned
+
+          state.commitOp({
+            kind: 'apply-effect',
+            id: makeOpId('defringe'),
+            layerId: activeLayer.id,
+            cutoutId: makeOpId('defringeimg'),
+            width: w,
+            height: h,
+            pixels: finalPixels,
+          })
+          compositeAllLayers()
+        },
+        removeBackgroundActiveLayer: () => {
+          commitPendingSelectionTransform()
+          rebuildLayerBuffersAndComposite()
+          const state = useDrawingStore.getState()
+          const activeLayer = state.layers.find((l) => l.id === state.activeLayerId)
+          if (!activeLayer || activeLayer.locked) return
+
+          const w = state.documentWidth
+          const h = state.documentHeight
+          const orig = sampleLogicalPixels(false, activeLayer.id, w, h)
+          const { pixels: cleaned, removedCount } = removeBackgroundBorderSeeds(orig, w, h, {
+            tolerance: Math.max(18, state.wandTolerance + 6),
+            defringeRadius: 2,
+            denoise: true,
+          })
+          if (removedCount === 0) return
+          if (state.selection) {
+            state.clearSelection()
+          }
+
+          state.commitOp({
+            kind: 'apply-effect',
+            id: makeOpId('rmbg'),
+            layerId: activeLayer.id,
+            cutoutId: makeOpId('rmbgimg'),
+            width: w,
+            height: h,
+            pixels: cleaned,
+          })
+          compositeAllLayers()
         },
         exportPng: () => {
           const committed = committedCanvasRef.current

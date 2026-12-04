@@ -104,6 +104,8 @@ export function DrawingView() {
       lastEffectLabel,
       onQuickInvert: () => canvasRef.current?.runQuickEffect('local:invert'),
       onQuickGrayscale: () => canvasRef.current?.runQuickEffect('local:grayscale'),
+      onDefringe: () => canvasRef.current?.defringeActiveLayer(),
+      onRemoveBackground: () => canvasRef.current?.removeBackgroundActiveLayer(),
     }),
     [docActions, handleOpenEffectsStudio, handleRepeatLastEffect, lastEffectLabel],
   )
@@ -120,6 +122,7 @@ export function DrawingView() {
       onInvert: () => canvasRef.current?.invertSelection(),
       onExpand: () => canvasRef.current?.expandSelection(),
       onContract: () => canvasRef.current?.contractSelection(),
+      onDefringe: () => canvasRef.current?.defringeActiveLayer(),
       onFlip: () => canvasRef.current?.flipSelection(),
       onApply: () => canvasRef.current?.applySelectionTransform(),
       onCancel: () => canvasRef.current?.cancelSelection(),
@@ -146,7 +149,11 @@ export function DrawingView() {
           <FocusModeRestoreButton />
         ) : (
           <>
-            <ToolPanel containerRef={workspaceRef} />
+            <ToolPanel
+              containerRef={workspaceRef}
+              onDefringe={() => canvasRef.current?.defringeActiveLayer()}
+              onRemoveBackground={() => canvasRef.current?.removeBackgroundActiveLayer()}
+            />
             <BrushPanel containerRef={workspaceRef} />
             <SelectionContextPanel containerRef={workspaceRef} actions={selectionActions} />
             <LayersPanel containerRef={workspaceRef} />
