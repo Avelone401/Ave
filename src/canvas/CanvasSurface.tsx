@@ -14,15 +14,21 @@ import {
   combineSelectionMasks,
   compositeEffectWithSelection,
   computeBrushDiameter,
+  computeHandleResizeTransform,
+  computeMoveTransform,
   computePolygonBounds,
   computeRegionMask,
   computeRequiredLayerRect,
+  computeRotateTransform,
+  computeTransformBoxGeometry,
   createRectPolygon,
   defringeRgbaEdges,
   extractDocumentNameFromPath,
   findEffectById,
   findOpaqueBounds,
   getDefaultEffectParams,
+  getTransformCursor,
+  hitTestTransformBox,
   hsvToHex,
   invertSelectionMask,
   isIdentityTransform,
@@ -39,12 +45,14 @@ import {
   type CutoutPayload,
   type LayerRect,
   type LoadedLayerBitmap,
+  type ResizeHandleId,
   type SelectionBounds,
   type SelectionCombineMode,
   type SelectionMask,
   type SelectionMode,
   type SelectionPoint,
   type SelectionState,
+  type SelectionTransform,
   type Stroke,
   type StrokePoint,
   type UpscaleAlgorithm,
@@ -145,19 +153,26 @@ function hexToRgba(hex: string, alpha: number): string {
 
 type TouchPoint = { x: number; y: number }
 type TouchGesture = { midpoint: TouchPoint; distance: number }
-type TransformDragState = {
-  pointerId: number
-  mode: Exclude<SelectionMode, 'idle'>
-  startCanvas: SelectionPoint
-  center: SelectionPoint
-  startTx: number
-  startTy: number
-  startScaleX: number
-  startScaleY: number
-  startDist: number
-  startRotation: number
-  startAngle: number
-}
+type TransformDragState =
+  | {
+      kind: 'move'
+      pointerId: number
+      startCanvas: SelectionPoint
+      startTransform: SelectionTransform
+    }
+  | {
+      kind: 'handle'
+      pointerId: number
+      handle: ResizeHandleId
+      startTransform: SelectionTransform
+    }
+  | {
+      kind: 'rotate'
+      pointerId: number
+      center: SelectionPoint
+      startAngle: number
+      startTransform: SelectionTransform
+    }
 
 export type CapturedEffectTarget = {
   layerId: string
@@ -198,6 +213,9 @@ export type CanvasSurfaceHandle = {
   resetZoom: () => void
   fitToViewport: () => void
   startSelectionMode: (mode: SelectionMode) => void
+  updateSelectionTransform: (patch: Partial<SelectionTransform>) => void
+  resetSelectionTransform: () => void
+  nudgeSelection: (dx: number, dy: number) => void
   flipSelection: () => void
   invertSelection: () => void
   expandSelection: () => void
@@ -267,6 +285,10 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     const thumbTimerRef = useRef<number | undefined>(undefined)
 
     const [liveLassoPath, setLiveLassoPath] = useState<SelectionPoint[] | null>(null)
+    const [hoverCursor, setHoverCursor] = useState<string>('')
+    const [activeDragKind, setActiveDragKind] = useState<'move' | 'handle' | 'rotate' | null>(
+      null,
+    )
 
     const ops = useDrawingStore((state) => state.ops)
     const pendingBake = useDrawingStore((state) => state.pendingBake)
@@ -1398,48 +1420,81 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           ? 'subtract'
           : store.selectionCombineMode
 
-      // Transform interaction if an active selection is in transform mode or clicked inside bounds.
+      // Transform interaction if Free Transform gizmo is visible or clicking inside bounds.
       if (activeSel) {
         const allowLassoCombine =
           store.tool === 'select' && effectiveCombineMode !== 'replace'
-        const shouldTransform =
-          activeSel.mode !== 'idle' ||
-          (store.tool === 'select' &&
-            !allowLassoCombine &&
-            pointInSelectionBounds(
-              canvasPt.x,
-              canvasPt.y,
-              activeSel.bounds,
-              activeSel.transform,
-            ))
+        const gizmoActive =
+          activeSel.mode !== 'idle' || !isIdentityTransform(activeSel.transform)
 
-        if (shouldTransform) {
-          const mode: Exclude<SelectionMode, 'idle'> =
-            activeSel.mode === 'idle' ? 'move' : activeSel.mode
-          if (activeSel.mode === 'idle') {
-            store.setSelectionMode('move')
+        if (gizmoActive) {
+          const hit = hitTestTransformBox(
+            canvasPt,
+            activeSel.bounds,
+            activeSel.transform,
+            store.view.scale,
+            activeSel.mode,
+          )
+          if (hit) {
+            ensureFloatingCutout(activeSel)
+            event.currentTarget.setPointerCapture(event.pointerId)
+            const snapTransform = { ...activeSel.transform }
+            if (hit === 'body') {
+              transformDragRef.current = {
+                kind: 'move',
+                pointerId: event.pointerId,
+                startCanvas: canvasPt,
+                startTransform: snapTransform,
+              }
+              setActiveDragKind('move')
+              setHoverCursor('move')
+            } else if (hit === 'rotate') {
+              const center = {
+                x: activeSel.bounds.x + activeSel.bounds.width / 2 + snapTransform.tx,
+                y: activeSel.bounds.y + activeSel.bounds.height / 2 + snapTransform.ty,
+              }
+              transformDragRef.current = {
+                kind: 'rotate',
+                pointerId: event.pointerId,
+                center,
+                startAngle: Math.atan2(canvasPt.y - center.y, canvasPt.x - center.x),
+                startTransform: snapTransform,
+              }
+              setActiveDragKind('rotate')
+              setHoverCursor('grabbing')
+            } else {
+              transformDragRef.current = {
+                kind: 'handle',
+                pointerId: event.pointerId,
+                handle: hit,
+                startTransform: snapTransform,
+              }
+              setActiveDragKind('handle')
+              setHoverCursor(getTransformCursor(hit, snapTransform.rotation))
+            }
+            return
           }
+        } else if (
+          store.tool === 'select' &&
+          !allowLassoCombine &&
+          pointInSelectionBounds(
+            canvasPt.x,
+            canvasPt.y,
+            activeSel.bounds,
+            activeSel.transform,
+          )
+        ) {
+          store.setSelectionMode('move')
           ensureFloatingCutout(activeSel)
-          const center = {
-            x: activeSel.bounds.x + activeSel.bounds.width / 2 + activeSel.transform.tx,
-            y: activeSel.bounds.y + activeSel.bounds.height / 2 + activeSel.transform.ty,
-          }
-          const dx = canvasPt.x - center.x
-          const dy = canvasPt.y - center.y
           event.currentTarget.setPointerCapture(event.pointerId)
           transformDragRef.current = {
+            kind: 'move',
             pointerId: event.pointerId,
-            mode,
             startCanvas: canvasPt,
-            center,
-            startTx: activeSel.transform.tx,
-            startTy: activeSel.transform.ty,
-            startScaleX: activeSel.transform.scaleX,
-            startScaleY: activeSel.transform.scaleY,
-            startDist: Math.max(12, Math.hypot(dx, dy)),
-            startRotation: activeSel.transform.rotation,
-            startAngle: Math.atan2(dy, dx),
+            startTransform: { ...activeSel.transform },
           }
+          setActiveDragKind('move')
+          setHoverCursor('move')
           return
         }
       }
@@ -1625,28 +1680,58 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         const store = useDrawingStore.getState()
         if (!store.selection) return
 
-        if (drag.mode === 'move') {
-          store.updateSelectionTransform({
-            tx: drag.startTx + (pt.x - drag.startCanvas.x),
-            ty: drag.startTy + (pt.y - drag.startCanvas.y),
+        if (drag.kind === 'move') {
+          store.updateSelectionTransform(
+            computeMoveTransform({
+              startTransform: drag.startTransform,
+              dx: pt.x - drag.startCanvas.x,
+              dy: pt.y - drag.startCanvas.y,
+              constrainAxis: event.shiftKey,
+            }),
+          )
+        } else if (drag.kind === 'handle') {
+          const nextTransform = computeHandleResizeTransform({
+            bounds: store.selection.bounds,
+            startTransform: drag.startTransform,
+            handle: drag.handle,
+            pointer: pt,
+            proportional: !event.shiftKey,
+            fromCenter: event.altKey,
           })
-        } else if (drag.mode === 'scale') {
-          const dist = Math.max(4, Math.hypot(pt.x - drag.center.x, pt.y - drag.center.y))
-          const ratio = clamp(dist / drag.startDist, 0.1, 5)
-          store.updateSelectionTransform({
-            scaleX: drag.startScaleX * ratio,
-            scaleY: drag.startScaleY * ratio,
-          })
-        } else if (drag.mode === 'rotate') {
-          const angle = Math.atan2(pt.y - drag.center.y, pt.x - drag.center.x)
-          store.updateSelectionTransform({
-            rotation: drag.startRotation + (angle - drag.startAngle),
-          })
+          store.updateSelectionTransform(nextTransform)
+        } else if (drag.kind === 'rotate') {
+          store.updateSelectionTransform(
+            computeRotateTransform({
+              bounds: store.selection.bounds,
+              startTransform: drag.startTransform,
+              startAngle: drag.startAngle,
+              pointer: pt,
+              snap15: event.shiftKey,
+            }),
+          )
         }
         return
       }
 
-      if (activePointerIdRef.current !== event.pointerId) return
+      if (activePointerIdRef.current !== event.pointerId) {
+        const store = useDrawingStore.getState()
+        const sel = store.selection
+        if (sel && (sel.mode !== 'idle' || !isIdentityTransform(sel.transform))) {
+          const pt = screenToCanvasPoint(event.clientX, event.clientY)
+          const hit = hitTestTransformBox(
+            pt,
+            sel.bounds,
+            sel.transform,
+            store.view.scale,
+            sel.mode,
+          )
+          const nextCursor = getTransformCursor(hit, sel.transform.rotation)
+          if (nextCursor !== hoverCursor) setHoverCursor(nextCursor)
+        } else if (hoverCursor) {
+          setHoverCursor('')
+        }
+        return
+      }
 
       if (useDrawingStore.getState().tool === 'eyedropper') {
         const pt = screenToCanvasPoint(event.clientX, event.clientY)
@@ -1695,6 +1780,22 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
 
       if (transformDragRef.current?.pointerId === event.pointerId) {
         transformDragRef.current = null
+        setActiveDragKind(null)
+        const store = useDrawingStore.getState()
+        const sel = store.selection
+        if (sel && (sel.mode !== 'idle' || !isIdentityTransform(sel.transform))) {
+          const pt = screenToCanvasPoint(event.clientX, event.clientY)
+          const hit = hitTestTransformBox(
+            pt,
+            sel.bounds,
+            sel.transform,
+            store.view.scale,
+            sel.mode,
+          )
+          setHoverCursor(getTransformCursor(hit, sel.transform.rotation))
+        } else {
+          setHoverCursor('')
+        }
         return
       }
 
@@ -1778,6 +1879,30 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           if (!store.selection) return
           ensureFloatingCutout(store.selection)
           store.setSelectionMode(mode)
+        },
+        updateSelectionTransform: (patch) => {
+          const store = useDrawingStore.getState()
+          if (!store.selection) return
+          ensureFloatingCutout(store.selection)
+          store.updateSelectionTransform(patch)
+        },
+        resetSelectionTransform: () => {
+          const store = useDrawingStore.getState()
+          if (!store.selection) return
+          store.updateSelectionTransform({ ...DEFAULT_SELECTION_TRANSFORM })
+        },
+        nudgeSelection: (dx, dy) => {
+          const store = useDrawingStore.getState()
+          const sel = store.selection
+          if (!sel) return
+          if (sel.mode === 'idle') {
+            store.setSelectionMode('move')
+          }
+          ensureFloatingCutout(sel)
+          store.updateSelectionTransform({
+            tx: sel.transform.tx + dx,
+            ty: sel.transform.ty + dy,
+          })
         },
         flipSelection: () => {
           const store = useDrawingStore.getState()
@@ -2437,12 +2562,42 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           const ptsAttr = selection.polygon.map((p) => `${p.x},${p.y}`).join(' ')
           const showBox =
             selection.mode !== 'idle' || !isIdentityTransform(selection.transform)
+          const gizmo = showBox
+            ? computeTransformBoxGeometry(selection.bounds, selection.transform, view.scale)
+            : null
+          const handleSize = 9 / Math.max(0.05, view.scale)
+          const knobRadius = 5.5 / Math.max(0.05, view.scale)
+          const pivotArm = 5 / Math.max(0.05, view.scale)
+
+          let hudLabel = ''
+          let hudAnchor: SelectionPoint | null = null
+          if (gizmo) {
+            if (activeDragKind === 'rotate') {
+              hudLabel = `${Math.round(gizmo.angleDeg)}°`
+            } else if (activeDragKind === 'move') {
+              hudLabel = `Δ ${Math.round(tx)}, ${Math.round(ty)} px`
+            } else {
+              hudLabel = `${Math.round(gizmo.widthPx)} × ${Math.round(gizmo.heightPx)} px (${Math.round(Math.abs(scaleX) * 100)}%)`
+            }
+            const bottomY = Math.max(...gizmo.corners.map((c) => c.y))
+            hudAnchor = {
+              x: gizmo.center.x,
+              y: bottomY + 10 / Math.max(0.05, view.scale),
+            }
+          }
+
           return {
             transformAttr,
             ptsAttr,
             outlinePath: selection.outlinePath,
             showBox,
             bounds: selection.bounds,
+            gizmo,
+            handleSize,
+            knobRadius,
+            pivotArm,
+            hudLabel,
+            hudAnchor,
           }
         })()
       : null
@@ -2522,12 +2677,14 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         ]
           .filter(Boolean)
           .join(' ')}
+        style={selectionSvg?.showBox && hoverCursor ? { cursor: hoverCursor } : undefined}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onPointerLeave={() => {
           lastPointerViewportRef.current = null
+          if (hoverCursor && !transformDragRef.current) setHoverCursor('')
         }}
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
@@ -2572,29 +2729,103 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
 
               {selectionSvg && (
                 <g transform={selectionSvg.transformAttr}>
-                  {selectionSvg.outlinePath ? (
-                    <>
-                      <path d={selectionSvg.outlinePath} className={styles.lassoBase} />
-                      <path d={selectionSvg.outlinePath} className={styles.lassoDash} />
-                    </>
-                  ) : (
-                    <>
-                      <polygon points={selectionSvg.ptsAttr} className={styles.lassoBase} />
-                      <polygon points={selectionSvg.ptsAttr} className={styles.lassoDash} />
-                    </>
-                  )}
-                  {selectionSvg.showBox && (
-                    <rect
-                      x={selectionSvg.bounds.x}
-                      y={selectionSvg.bounds.y}
-                      width={selectionSvg.bounds.width}
-                      height={selectionSvg.bounds.height}
-                      className={styles.transformBox}
-                    />
-                  )}
+                  {!selectionSvg.showBox &&
+                    (selectionSvg.outlinePath ? (
+                      <>
+                        <path d={selectionSvg.outlinePath} className={styles.lassoBase} />
+                        <path d={selectionSvg.outlinePath} className={styles.lassoDash} />
+                      </>
+                    ) : (
+                      <>
+                        <polygon points={selectionSvg.ptsAttr} className={styles.lassoBase} />
+                        <polygon points={selectionSvg.ptsAttr} className={styles.lassoDash} />
+                      </>
+                    ))}
+                </g>
+              )}
+
+              {selectionSvg?.gizmo && (
+                <g data-testid="transform-gizmo">
+                  <polygon
+                    points={selectionSvg.gizmo.corners.map((c) => `${c.x},${c.y}`).join(' ')}
+                    className={styles.transformBoxHalo}
+                  />
+                  <polygon
+                    points={selectionSvg.gizmo.corners.map((c) => `${c.x},${c.y}`).join(' ')}
+                    className={styles.transformBox}
+                  />
+
+                  <line
+                    x1={selectionSvg.gizmo.handles.n.x}
+                    y1={selectionSvg.gizmo.handles.n.y}
+                    x2={selectionSvg.gizmo.handles.rotate.x}
+                    y2={selectionSvg.gizmo.handles.rotate.y}
+                    className={styles.transformRotateStem}
+                  />
+                  <line
+                    x1={selectionSvg.gizmo.handles.n.x}
+                    y1={selectionSvg.gizmo.handles.n.y}
+                    x2={selectionSvg.gizmo.handles.rotate.x}
+                    y2={selectionSvg.gizmo.handles.rotate.y}
+                    className={styles.transformRotateStemInner}
+                  />
+                  <circle
+                    cx={selectionSvg.gizmo.handles.rotate.x}
+                    cy={selectionSvg.gizmo.handles.rotate.y}
+                    r={selectionSvg.knobRadius}
+                    className={styles.transformRotateKnob}
+                    data-handle="rotate"
+                  />
+
+                  <line
+                    x1={selectionSvg.gizmo.center.x - selectionSvg.pivotArm}
+                    y1={selectionSvg.gizmo.center.y}
+                    x2={selectionSvg.gizmo.center.x + selectionSvg.pivotArm}
+                    y2={selectionSvg.gizmo.center.y}
+                    className={styles.transformPivot}
+                  />
+                  <line
+                    x1={selectionSvg.gizmo.center.x}
+                    y1={selectionSvg.gizmo.center.y - selectionSvg.pivotArm}
+                    x2={selectionSvg.gizmo.center.x}
+                    y2={selectionSvg.gizmo.center.y + selectionSvg.pivotArm}
+                    className={styles.transformPivot}
+                  />
+
+                  {(['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const).map((id) => {
+                    const pt = selectionSvg.gizmo!.handles[id]
+                    const s = selectionSvg.handleSize
+                    return (
+                      <rect
+                        key={id}
+                        x={pt.x - s / 2}
+                        y={pt.y - s / 2}
+                        width={s}
+                        height={s}
+                        transform={`rotate(${selectionSvg.gizmo!.angleDeg} ${pt.x} ${pt.y})`}
+                        className={styles.transformHandle}
+                        data-handle={id}
+                      />
+                    )
+                  })}
                 </g>
               )}
             </svg>
+          )}
+
+          {selectionSvg?.gizmo && selectionSvg.hudAnchor && (
+            <div
+              className={styles.transformHud}
+              data-testid="transform-hud"
+              style={{
+                left: `${selectionSvg.hudAnchor.x}px`,
+                top: `${selectionSvg.hudAnchor.y}px`,
+                transform: `translate(-50%, 0) scale(${1 / Math.max(0.05, view.scale)})`,
+                transformOrigin: 'top center',
+              }}
+            >
+              {selectionSvg.hudLabel}
+            </div>
           )}
         </div>
 

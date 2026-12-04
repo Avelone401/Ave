@@ -23,6 +23,7 @@ export type DrawingShortcutActions = {
   onDeselect?: () => void
   onApplySelection?: () => void
   onCancelSelection?: () => void
+  onNudgeSelection?: (dx: number, dy: number) => void
   onOpenEffectsStudio?: () => void
 }
 
@@ -187,6 +188,22 @@ export function useDrawingShortcuts(actions: DrawingShortcutActions = {}) {
       }
 
       if (event.ctrlKey || event.metaKey || event.altKey) return
+
+      if (
+        event.key === 'ArrowUp' ||
+        event.key === 'ArrowDown' ||
+        event.key === 'ArrowLeft' ||
+        event.key === 'ArrowRight'
+      ) {
+        if (useDrawingStore.getState().selection) {
+          event.preventDefault()
+          const step = event.shiftKey ? 10 : 1
+          const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0
+          const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0
+          actionsRef.current.onNudgeSelection?.(dx, dy)
+        }
+        return
+      }
 
       if (event.key === 'Tab') {
         event.preventDefault()

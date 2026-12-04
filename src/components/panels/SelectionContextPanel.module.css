@@ -95,3 +95,99 @@
   margin: var(--ave-space-1) 0;
   background: var(--ave-border-subtle);
 }
+
+.transformNumeric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 0;
+}
+
+.transformRow {
+  display: grid;
+  grid-template-columns: 1fr 22px 1fr;
+  gap: 4px;
+  align-items: center;
+}
+
+.transformAngleRow {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 4px;
+  align-items: center;
+}
+
+.transformField {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-sunken);
+}
+
+.transformField:focus-within {
+  border-color: var(--ave-border-strong);
+  background: var(--ave-surface-raised);
+}
+
+.transformFieldLabel {
+  color: var(--ave-text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  user-select: none;
+}
+
+.transformInput {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ave-text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  padding: 0;
+}
+
+.transformMiniBtn {
+  composes: focusRing from '../../styles/global.module.css';
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  color: var(--ave-text);
+  font-size: 10px;
+  font-weight: 500;
+  cursor: var(--ave-cursor-pointer);
+  white-space: nowrap;
+}
+
+.transformMiniBtn:hover:not(:disabled) {
+  background: var(--ave-surface);
+  border-color: var(--ave-border-strong);
+}
+
+.transformMiniBtn:disabled {
+  color: var(--ave-text-disabled);
+  cursor: var(--ave-cursor-default);
+}
+
+.transformLockActive {
+  background: var(--ave-surface-sunken);
+  border-color: var(--ave-border-strong);
+}
+
+.transformHint {
+  color: var(--ave-text-muted);
+  font-size: 10px;
+  line-height: 1.25;
+  text-align: center;
+}

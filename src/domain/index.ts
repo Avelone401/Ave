@@ -93,6 +93,20 @@ export {
   createRectPolygon,
   pointInSelectionBounds,
 } from './selection'
+export type {
+  TransformHandleId,
+  ResizeHandleId,
+  TransformHitTarget,
+  TransformBoxGeometry,
+} from './transformBox'
+export {
+  computeTransformBoxGeometry,
+  hitTestTransformBox,
+  computeHandleResizeTransform,
+  computeRotateTransform,
+  computeMoveTransform,
+  getTransformCursor,
+} from './transformBox'
 export {
   DEFAULT_BRUSH_PRESETS,
   DEFAULT_BRUSH_CONFIG,

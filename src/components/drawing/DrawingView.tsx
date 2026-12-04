@@ -131,6 +131,8 @@ export function DrawingView() {
   const selectionActions = useMemo<SelectionContextActions>(
     () => ({
       onStartMode: (mode) => canvasRef.current?.startSelectionMode(mode),
+      onUpdateTransform: (patch) => canvasRef.current?.updateSelectionTransform(patch),
+      onResetTransform: () => canvasRef.current?.resetSelectionTransform(),
       onCut: () => canvasRef.current?.cutSelection(),
       onCopy: () => canvasRef.current?.copySelection(),
       onPaste: () => canvasRef.current?.pasteClipboard(),
@@ -154,6 +156,7 @@ export function DrawingView() {
     onOpenEffectsStudio: () => handleOpenEffectsStudio(),
     onApplySelection: () => canvasRef.current?.applySelectionTransform(),
     onCancelSelection: () => canvasRef.current?.cancelSelection(),
+    onNudgeSelection: (dx, dy) => canvasRef.current?.nudgeSelection(dx, dy),
   })
 
   return (

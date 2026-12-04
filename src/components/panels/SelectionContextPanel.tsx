@@ -1,11 +1,13 @@
-import type { RefObject } from 'react'
-import { isIdentityTransform, type SelectionMode } from '@/domain'
+import { useEffect, useState, type RefObject } from 'react'
+import { isIdentityTransform, type SelectionMode, type SelectionTransform } from '@/domain'
 import { useDrawingStore } from '@/state'
 import { FloatingPanel } from './FloatingPanel'
 import styles from './SelectionContextPanel.module.css'
 
 export type SelectionContextActions = {
   onStartMode: (mode: SelectionMode) => void
+  onUpdateTransform: (patch: Partial<SelectionTransform>) => void
+  onResetTransform: () => void
   onCut: () => void
   onCopy: () => void
   onPaste: () => void
@@ -142,6 +144,20 @@ function FlipIcon() {
   )
 }
 
+function AspectLockIcon({ locked }: { locked: boolean }) {
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect x="4" y="7" width="8" height="6" rx="1" stroke="currentColor" strokeWidth="1.2" />
+      <path
+        d={locked ? 'M5.5 7V5a2.5 2.5 0 0 1 5 0v2' : 'M5.5 7V5a2.5 2.5 0 0 1 4.6-1.3'}
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
 /** Floating context panel shown when a free selection is active (PRD §7.3). */
 export function SelectionContextPanel({
   containerRef,
@@ -149,12 +165,111 @@ export function SelectionContextPanel({
 }: SelectionContextPanelProps) {
   const selection = useDrawingStore((state) => state.selection)
   const hasClipboard = useDrawingStore((state) => state.clipboard !== null)
+  const [aspectLocked, setAspectLocked] = useState(true)
+  const [widthDraft, setWidthDraft] = useState('')
+  const [heightDraft, setHeightDraft] = useState('')
+  const [angleDraft, setAngleDraft] = useState('')
+
+  const liveWidth = selection
+    ? Math.max(1, Math.round(selection.bounds.width * Math.abs(selection.transform.scaleX)))
+    : 0
+  const liveHeight = selection
+    ? Math.max(1, Math.round(selection.bounds.height * Math.abs(selection.transform.scaleY)))
+    : 0
+  const liveAngleDeg = selection
+    ? Math.round((((selection.transform.rotation * 180) / Math.PI) % 360 + 540) % 360 - 180)
+    : 0
+
+  useEffect(() => {
+    if (!selection) return
+    setWidthDraft(String(liveWidth))
+    setHeightDraft(String(liveHeight))
+    setAngleDraft(String(liveAngleDeg))
+  }, [selection, liveWidth, liveHeight, liveAngleDeg])
 
   if (!selection) {
     return null
   }
 
   const isTransformed = !isIdentityTransform(selection.transform)
+  const showTransformControls =
+    selection.mode === 'scale' || selection.mode === 'rotate' || isTransformed
+
+  function commitWidth() {
+    if (!selection) return
+    const parsed = Number.parseFloat(widthDraft)
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      setWidthDraft(String(liveWidth))
+      return
+    }
+    const baseW = Math.max(1, selection.bounds.width)
+    const signX = selection.transform.scaleX < 0 ? -1 : 1
+    const nextAbsX = Math.min(10, Math.max(0.05, parsed / baseW))
+    if (aspectLocked) {
+      const curAbsX = Math.max(0.05, Math.abs(selection.transform.scaleX))
+      const curAbsY = Math.max(0.05, Math.abs(selection.transform.scaleY))
+      const signY = selection.transform.scaleY < 0 ? -1 : 1
+      const ratio = nextAbsX / curAbsX
+      const nextAbsY = Math.min(10, Math.max(0.05, curAbsY * ratio))
+      actions.onUpdateTransform({
+        scaleX: signX * nextAbsX,
+        scaleY: signY * nextAbsY,
+      })
+    } else {
+      actions.onUpdateTransform({ scaleX: signX * nextAbsX })
+    }
+  }
+
+  function commitHeight() {
+    if (!selection) return
+    const parsed = Number.parseFloat(heightDraft)
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      setHeightDraft(String(liveHeight))
+      return
+    }
+    const baseH = Math.max(1, selection.bounds.height)
+    const signY = selection.transform.scaleY < 0 ? -1 : 1
+    const nextAbsY = Math.min(10, Math.max(0.05, parsed / baseH))
+    if (aspectLocked) {
+      const curAbsX = Math.max(0.05, Math.abs(selection.transform.scaleX))
+      const curAbsY = Math.max(0.05, Math.abs(selection.transform.scaleY))
+      const signX = selection.transform.scaleX < 0 ? -1 : 1
+      const ratio = nextAbsY / curAbsY
+      const nextAbsX = Math.min(10, Math.max(0.05, curAbsX * ratio))
+      actions.onUpdateTransform({
+        scaleX: signX * nextAbsX,
+        scaleY: signY * nextAbsY,
+      })
+    } else {
+      actions.onUpdateTransform({ scaleY: signY * nextAbsY })
+    }
+  }
+
+  function commitAngle() {
+    const parsed = Number.parseFloat(angleDraft)
+    if (!Number.isFinite(parsed)) {
+      setAngleDraft(String(liveAngleDeg))
+      return
+    }
+    actions.onUpdateTransform({ rotation: (parsed * Math.PI) / 180 })
+  }
+
+  function handleNumericKeyDown(
+    event: React.KeyboardEvent<HTMLInputElement>,
+    commitFn: () => void,
+    resetValue: string,
+    setDraft: (val: string) => void,
+  ) {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      commitFn()
+      event.currentTarget.blur()
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      setDraft(resetValue)
+      event.currentTarget.blur()
+    }
+  }
 
   const items = [
     {
@@ -272,6 +387,94 @@ export function SelectionContextPanel({
             </button>
           </div>
         ))}
+
+        {showTransformControls && (
+          <div className={styles.transformNumeric} data-testid="transform-numeric-panel">
+            <div className={styles.transformRow}>
+              <label className={styles.transformField} title="Genişlik (px)">
+                <span className={styles.transformFieldLabel}>G</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  aria-label="Genişlik (px)"
+                  className={styles.transformInput}
+                  value={widthDraft}
+                  onChange={(e) => setWidthDraft(e.target.value)}
+                  onBlur={commitWidth}
+                  onKeyDown={(e) =>
+                    handleNumericKeyDown(e, commitWidth, String(liveWidth), setWidthDraft)
+                  }
+                />
+              </label>
+              <button
+                type="button"
+                className={`${styles.transformMiniBtn} ${aspectLocked ? styles.transformLockActive : ''}`}
+                aria-label="Oran kilidi"
+                aria-pressed={aspectLocked}
+                title={aspectLocked ? 'En-boy oranı kilitli' : 'En-boy oranı serbest'}
+                onClick={() => setAspectLocked((v) => !v)}
+              >
+                <AspectLockIcon locked={aspectLocked} />
+              </button>
+              <label className={styles.transformField} title="Yükseklik (px)">
+                <span className={styles.transformFieldLabel}>Y</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  aria-label="Yükseklik (px)"
+                  className={styles.transformInput}
+                  value={heightDraft}
+                  onChange={(e) => setHeightDraft(e.target.value)}
+                  onBlur={commitHeight}
+                  onKeyDown={(e) =>
+                    handleNumericKeyDown(e, commitHeight, String(liveHeight), setHeightDraft)
+                  }
+                />
+              </label>
+            </div>
+            <div className={styles.transformAngleRow}>
+              <label className={styles.transformField} title="Açı (derece)">
+                <span className={styles.transformFieldLabel}>Açı</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  aria-label="Açı (derece)"
+                  className={styles.transformInput}
+                  value={angleDraft}
+                  onChange={(e) => setAngleDraft(e.target.value)}
+                  onBlur={commitAngle}
+                  onKeyDown={(e) =>
+                    handleNumericKeyDown(e, commitAngle, String(liveAngleDeg), setAngleDraft)
+                  }
+                />
+              </label>
+              <button
+                type="button"
+                className={styles.transformMiniBtn}
+                title="Saat yönünde 90° döndür"
+                onClick={() =>
+                  actions.onUpdateTransform({
+                    rotation: selection.transform.rotation + Math.PI / 2,
+                  })
+                }
+              >
+                +90°
+              </button>
+              <button
+                type="button"
+                className={styles.transformMiniBtn}
+                disabled={!isTransformed}
+                title="Dönüşümü sıfırla"
+                onClick={actions.onResetTransform}
+              >
+                Sıfırla
+              </button>
+            </div>
+            <div className={styles.transformHint}>
+              Köşe: Orantılı · Shift: Serbest · Alt: Merkez
+            </div>
+          </div>
+        )}
 
         <div className={styles.divider} aria-hidden="true" />
         <div className={styles.refineSection}>

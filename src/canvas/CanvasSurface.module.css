@@ -85,11 +85,66 @@
   vector-effect: non-scaling-stroke;
 }
 
+.transformBoxHalo {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2.5px;
+  vector-effect: non-scaling-stroke;
+}
+
 .transformBox {
   fill: none;
-  stroke: var(--ave-accent);
-  stroke-width: 1.5px;
+  stroke: #232323;
+  stroke-width: 1.25px;
   vector-effect: non-scaling-stroke;
+}
+
+.transformHandle {
+  fill: #ffffff;
+  stroke: #232323;
+  stroke-width: 1.35px;
+  vector-effect: non-scaling-stroke;
+}
+
+.transformRotateStem {
+  stroke: #ffffff;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.transformRotateStemInner {
+  stroke: #232323;
+  stroke-width: 1.15px;
+  vector-effect: non-scaling-stroke;
+}
+
+.transformRotateKnob {
+  fill: #ffffff;
+  stroke: #232323;
+  stroke-width: 1.45px;
+  vector-effect: non-scaling-stroke;
+}
+
+.transformPivot {
+  stroke: #232323;
+  stroke-width: 1.2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.transformHud {
+  position: absolute;
+  pointer-events: none;
+  z-index: 6;
+  padding: 2px 7px;
+  border: 1px solid var(--ave-border-strong);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-overlay);
+  color: var(--ave-text);
+  font-size: 11px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--ave-shadow-panel);
+  white-space: nowrap;
 }
 
 .sizePreviewAnchor {
