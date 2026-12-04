@@ -17,6 +17,10 @@
   cursor: var(--ave-cursor-grabbing);
 }
 
+.eyedropperCursor {
+  cursor: var(--ave-cursor-eyedropper);
+}
+
 .stage {
   position: absolute;
   left: 0;

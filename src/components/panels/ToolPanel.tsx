@@ -2,6 +2,7 @@ import { useEffect, useRef, type RefObject } from 'react'
 import {
   MAX_BRUSH_SIZE,
   MIN_BRUSH_SIZE,
+  hsvToHex,
   type SelectionCombineMode,
 } from '@/domain'
 import { useDrawingStore, useWorkspaceStore } from '@/state'
@@ -92,6 +93,19 @@ function WandIcon() {
   )
 }
 
+function EyedropperIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M10.8 2.4L13.6 5.2L11.7 7.1L12.3 7.7L11.2 8.8L10.6 8.2L5.6 13.2L2.5 13.8L3.1 10.7L8.1 5.7L7.5 5.1L8.6 4L9.2 4.6L10.8 2.4Z"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
 /** Left floating tool panel with brush, eraser, bucket fill, lasso, magic wand, and active tool options. */
 export function ToolPanel({ containerRef }: ToolPanelProps) {
   const tool = useDrawingStore((state) => state.tool)
@@ -109,6 +123,7 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
   const wandEdgeAware = useDrawingStore((state) => state.wandEdgeAware)
   const sampleAllLayers = useDrawingStore((state) => state.sampleAllLayers)
   const selectionCombineMode = useDrawingStore((state) => state.selectionCombineMode)
+  const currentColor = useDrawingStore((state) => state.currentColor)
   const setFillTolerance = useDrawingStore((state) => state.setFillTolerance)
   const setWandTolerance = useDrawingStore((state) => state.setWandTolerance)
   const setWandContiguous = useDrawingStore((state) => state.setWandContiguous)
@@ -155,6 +170,7 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
   const isBrushOrEraser = tool === 'brush' || tool === 'eraser'
   const isFillOrWand = tool === 'fill' || tool === 'wand'
   const isSelectionTool = tool === 'select' || tool === 'wand'
+  const currentHex = hsvToHex(currentColor)
   const activeTolerance = tool === 'fill' ? fillTolerance : wandTolerance
   const combineModes: Array<{ id: SelectionCombineMode; label: string; hint: string }> = [
     { id: 'replace', label: 'Yeni', hint: 'Yeni seçim' },
@@ -195,6 +211,15 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
       </button>
       <button
         type="button"
+        className={`${styles.iconButton} ${tool === 'eyedropper' ? styles.selected : ''}`}
+        onClick={() => setTool('eyedropper')}
+        aria-label="Damlalık (I)"
+        title="Damlalık (I)"
+      >
+        <EyedropperIcon />
+      </button>
+      <button
+        type="button"
         className={`${styles.iconButton} ${tool === 'select' ? styles.selected : ''}`}
         onClick={() => setTool('select')}
         aria-label="Serbest Seçim (S)"
@@ -220,62 +245,89 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
       title="Araçlar"
       containerRef={containerRef}
       defaultAnchor="top-left"
-      minWidth={138}
-      maxWidth={220}
+      minWidth={168}
+      maxWidth={240}
       smallContent={compactTools}
     >
       <div className={styles.normalStack}>
-        <button
-          type="button"
-          className={`${styles.toolButton} ${tool === 'brush' ? styles.selected : ''}`}
-          onClick={() => setTool('brush')}
-          onContextMenu={openBrushPanel}
-          title="Fırça (B) · Sağ tık: Ayarlar"
-        >
-          <BrushIcon />
-          <span>Fırça</span>
-        </button>
+        <div className={styles.toolGrid}>
+          <button
+            type="button"
+            className={`${styles.toolButton} ${tool === 'brush' ? styles.selected : ''}`}
+            onClick={() => setTool('brush')}
+            onContextMenu={openBrushPanel}
+            title="Fırça (B) · Sağ tık: Ayarlar"
+          >
+            <BrushIcon />
+            <span>Fırça</span>
+          </button>
 
-        <button
-          type="button"
-          className={`${styles.toolButton} ${tool === 'eraser' ? styles.selected : ''}`}
-          onClick={() => setTool('eraser')}
-          onContextMenu={openBrushPanel}
-          title="Silgi (E) · Sağ tık: Ayarlar"
-        >
-          <EraserIcon />
-          <span>Silgi</span>
-        </button>
+          <button
+            type="button"
+            className={`${styles.toolButton} ${tool === 'eraser' ? styles.selected : ''}`}
+            onClick={() => setTool('eraser')}
+            onContextMenu={openBrushPanel}
+            title="Silgi (E) · Sağ tık: Ayarlar"
+          >
+            <EraserIcon />
+            <span>Silgi</span>
+          </button>
 
-        <button
-          type="button"
-          className={`${styles.toolButton} ${tool === 'fill' ? styles.selected : ''}`}
-          onClick={() => setTool('fill')}
-          title="Kova (G)"
-        >
-          <BucketIcon />
-          <span>Kova</span>
-        </button>
+          <button
+            type="button"
+            className={`${styles.toolButton} ${tool === 'fill' ? styles.selected : ''}`}
+            onClick={() => setTool('fill')}
+            title="Kova (G)"
+          >
+            <BucketIcon />
+            <span>Kova</span>
+          </button>
 
-        <button
-          type="button"
-          className={`${styles.toolButton} ${tool === 'select' ? styles.selected : ''}`}
-          onClick={() => setTool('select')}
-          title="Serbest Seçim (S)"
-        >
-          <LassoIcon />
-          <span>Seçim</span>
-        </button>
+          <button
+            type="button"
+            className={`${styles.toolButton} ${tool === 'eyedropper' ? styles.selected : ''}`}
+            onClick={() => setTool('eyedropper')}
+            title="Damlalık (I)"
+          >
+            <EyedropperIcon />
+            <span>Damlalık</span>
+          </button>
 
-        <button
-          type="button"
-          className={`${styles.toolButton} ${tool === 'wand' ? styles.selected : ''}`}
-          onClick={() => setTool('wand')}
-          title="Benzer Seç (W)"
-        >
-          <WandIcon />
-          <span>Benzer Seç</span>
-        </button>
+          <button
+            type="button"
+            className={`${styles.toolButton} ${tool === 'select' ? styles.selected : ''}`}
+            onClick={() => setTool('select')}
+            title="Serbest Seçim (S)"
+          >
+            <LassoIcon />
+            <span>Seçim</span>
+          </button>
+
+          <button
+            type="button"
+            className={`${styles.toolButton} ${tool === 'wand' ? styles.selected : ''}`}
+            onClick={() => setTool('wand')}
+            aria-label="Benzer Seç"
+            title="Benzer Seç (W)"
+          >
+            <WandIcon />
+            <span>Benzer</span>
+          </button>
+        </div>
+
+        {tool === 'eyedropper' && (
+          <>
+            <div className={styles.divider} aria-hidden="true" />
+            <div className={styles.eyedropperRow}>
+              <span className={styles.sizeLabel}>{currentHex.toUpperCase()}</span>
+              <span
+                className={styles.eyedropperSwatch}
+                style={{ backgroundColor: currentHex }}
+                aria-label={`Örneklenen renk ${currentHex}`}
+              />
+            </div>
+          </>
+        )}
 
         {isBrushOrEraser && (
           <>

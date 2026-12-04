@@ -45,10 +45,10 @@ Gradyan yok. Doku yok. Renkli ikon yok.
 
 | | |
 |---|---|
-| Biten | v0.1 → **v0.8** — tuval, tasarım dili, Tauri `.exe`, panel sistemi, Focus Mode, renk seçici, katmanlar, serbest seçim, 6 fırça seti ve **`.ora` kaydet/aç + otomatik kayıt** (`3.67 MB` `.exe`, ortalama `326 ms` açılış) |
-| Sıradaki | **v0.9 — Yeni Belge penceresi + gerçek dosyalarla Ana Ekran (`AVE-010`)** |
+| Biten | v0.1 → **v1.0.0** — tüm planlanmış sürümler tamamlandı: tuval, monokrom tasarım dili, özel imleç seti, renk çemberi + damlalık (`I`), katman önizlemeleri, 7 standartlaştırılmış fırça (keskin kalem dahil), kova + kenar farkındalıklı sihirli değnek + resim içe aktarma, `.ora` kaydet/aç + otomatik kayıt, **390 efektli (`376` G'MIC + `14` yerel) Efekt Stüdyosu**, `Yeni Belge` (6 hazır boyut, 3 GB bütçe tahmini, 8/16-bit), gerçek `Son Dosyalar` ana ekranı ve resmi NSIS kurulum paketi (`3.76 MiB` `ave.exe`, `13.36 MiB` `Ave_1.0.0_x64-setup.exe`, 3 çalıştırma ortalaması `473.3 ms` pencere açılışı, `125.37 MiB` boşta toplam bellek) |
+| Sıradaki | **Ave v1.0.0 hazır** — Masaüstündeki **Ave** kısayolu veya `Ave_1.0.0_x64-setup.exe` ile kullanılabilir |
 
-> Masaüstündeki **Ave** kısayolu ile doğrudan açılabilir. Son tamamlanan görev: [AVE-009](Task/AVE-009_Ora_And_Autosave.md). Sıradaki görev dosyası (`AVE-010`) henüz yazılmadı.
+> Masaüstündeki **Ave** kısayolu ile doğrudan açılabilir. Güncel sürüm: **Ave v1.0.0**.
 
 ---
 
@@ -151,11 +151,11 @@ Yani **gerçekten çizim yapabileceğin bir program.**
 
 | Sürüm | İçerik |
 |---|---|
-| v0.7 | Fırça seti (kalem, eskiz, mürekkep, marker, airbrush, pixel) + fırça ayar paneli |
-| v0.8 | `.ora` kaydet/aç + otomatik kayıt ← **çizimler kalıcı olur** |
-| v0.9 | Yeni Belge penceresi + giriş ekranının gerçek dosyalarla yeniden yapılması |
-| v0.10 | Efektler (blur, parlaklık, kontrast, HSV, invert, gri tonlama) |
-| **v1.0** | Performans ölçümü, kurulum dosyası, cila |
+| v0.7 | Fırça seti (kalem, keskin kalem, eskiz, mürekkep, marker, airbrush, pixel) + standart boyut eğrisi |
+| v0.8 | `.ora` kaydet/aç + otomatik kayıt + kova + benzer seç + görsel içe aktarma |
+| v0.9 | Yeni Belge penceresi (`64..6000`, 3 GB bütçe tahmini) + gerçek `Son Dosyalar` ana ekranı + Damlalık (`I`) |
+| v0.10 | Efekt Stüdyosu ve canlı önizleme motoru (`376` G'MIC + `14` yerel efekt) + özel imleç seti |
+| **v1.0.0** | Performans ve bellek ölçümü, resmi NSIS kurulum paketi (`Ave_1.0.0_x64-setup.exe`), tam doğrulama |
 
 *v1.0'a kadar toplam: yaklaşık 22-26 oturum.*
 

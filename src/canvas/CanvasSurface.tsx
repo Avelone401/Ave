@@ -154,6 +154,7 @@ export type CanvasSurfaceHandle = {
   pasteClipboard: () => void
   separateSelectionToNewLayer: () => void
   copySelectionToNewLayer: () => void
+  captureThumbnailDataUrl: (maxSize?: number) => string | null
   captureEffectTarget: () => CapturedEffectTarget | null
   setEffectPreview: (
     preview: {
@@ -948,6 +949,27 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       compositeAllLayers({ layerId: stroke.layerId, canvas: preview })
     }
 
+    function sampleColorAtCanvasPoint(canvasX: number, canvasY: number) {
+      const committed = committedCanvasRef.current
+      const ctx = committed?.getContext('2d')
+      if (!committed || !ctx) return
+      const { documentWidth: w, documentHeight: h } = useDrawingStore.getState()
+      if (canvasX < 0 || canvasX >= w || canvasY < 0 || canvasY >= h) return
+      const px = Math.max(0, Math.min(committed.width - 1, Math.floor(canvasX * dprRef.current)))
+      const py = Math.max(0, Math.min(committed.height - 1, Math.floor(canvasY * dprRef.current)))
+      const data = ctx.getImageData(px, py, 1, 1).data
+      const a = data[3] / 255
+      const r = Math.round(data[0] * a + 255 * (1 - a))
+      const g = Math.round(data[1] * a + 255 * (1 - a))
+      const b = Math.round(data[2] * a + 255 * (1 - a))
+      const hex =
+        '#' +
+        [r, g, b]
+          .map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0'))
+          .join('')
+      useDrawingStore.getState().pickColorHex(hex)
+    }
+
     function applyTouchGesture(midpoint: TouchPoint, distance: number) {
       const gesture = gestureRef.current
       if (!gesture) {
@@ -1021,10 +1043,18 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       }
 
       const store = useDrawingStore.getState()
+      const canvasPt = screenToCanvasPoint(event.clientX, event.clientY)
+
+      if (store.tool === 'eyedropper') {
+        event.currentTarget.setPointerCapture(event.pointerId)
+        activePointerIdRef.current = event.pointerId
+        sampleColorAtCanvasPoint(canvasPt.x, canvasPt.y)
+        return
+      }
+
       const activeLayer = store.layers.find((layer) => layer.id === store.activeLayerId)
       if (!activeLayer || !activeLayer.visible || activeLayer.locked) return
 
-      const canvasPt = screenToCanvasPoint(event.clientX, event.clientY)
       const activeSel = store.selection
       const effectiveCombineMode: SelectionCombineMode = event.shiftKey
         ? 'add'
@@ -1273,6 +1303,12 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       }
 
       if (activePointerIdRef.current !== event.pointerId) return
+
+      if (useDrawingStore.getState().tool === 'eyedropper') {
+        const pt = screenToCanvasPoint(event.clientX, event.clientY)
+        sampleColorAtCanvasPoint(pt.x, pt.y)
+        return
+      }
 
       if (activeLassoPointsRef.current) {
         const pt = screenToCanvasPoint(event.clientX, event.clientY)
@@ -1638,6 +1674,31 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           const sel = useDrawingStore.getState().selection
           return Boolean(sel && !isIdentityTransform(sel.transform))
         },
+        captureThumbnailDataUrl: (maxSize = 160) => {
+          const committed = committedCanvasRef.current
+          if (!committed) return null
+          const { documentWidth: w, documentHeight: h } = useDrawingStore.getState()
+          if (w <= 0 || h <= 0) return null
+          const scale = Math.min(maxSize / w, maxSize / h, 1)
+          const tw = Math.max(1, Math.round(w * scale))
+          const th = Math.max(1, Math.round(h * scale))
+          const temp = document.createElement('canvas')
+          temp.width = tw
+          temp.height = th
+          const ctx = temp.getContext('2d')
+          let dataUrl: string | null = null
+          if (ctx) {
+            ctx.fillStyle = '#ffffff'
+            ctx.fillRect(0, 0, tw, th)
+            ctx.imageSmoothingEnabled = true
+            ctx.imageSmoothingQuality = 'high'
+            ctx.drawImage(committed, 0, 0, tw, th)
+            dataUrl = temp.toDataURL('image/png')
+          }
+          temp.width = 0
+          temp.height = 0
+          return dataUrl
+        },
         captureEffectTarget: () => {
           commitPendingSelectionTransform()
           rebuildLayerBuffersAndComposite()
@@ -1859,7 +1920,13 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     return (
       <div
         ref={viewportRef}
-        className={[styles.viewport, className].filter(Boolean).join(' ')}
+        className={[
+          styles.viewport,
+          tool === 'eyedropper' ? styles.eyedropperCursor : '',
+          className,
+        ]
+          .filter(Boolean)
+          .join(' ')}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}

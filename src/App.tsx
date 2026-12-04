@@ -1,13 +1,19 @@
 import { useEffect } from 'react'
-import { DEFAULT_DOCUMENT_NAME, type WorkspaceSnapshot } from '@/domain'
+import {
+  DEFAULT_DOCUMENT_NAME,
+  type RecentFile,
+  type WorkspaceSnapshot,
+} from '@/domain'
 import { decodeOraBytes } from '@/canvas'
 import { useHomeKeyboardShortcuts } from '@/hooks/useHomeKeyboardShortcuts'
 import {
   loadAutosaveDraft,
+  loadRecentFilesJson,
   loadWorkspaceState,
+  saveRecentFilesJson,
   saveWorkspaceState,
 } from '@/platform/files'
-import { DrawingView, HomeScreen } from '@/components'
+import { DrawingView, HomeScreen, NewDocumentDialog } from '@/components'
 import { useDrawingStore, useHomeStore, useWorkspaceStore } from '@/state'
 import styles from '@/styles/global.module.css'
 
@@ -26,18 +32,46 @@ export default function App() {
       saveTimer = window.setTimeout(() => {
         const ws = useWorkspaceStore.getState()
         const ds = useDrawingStore.getState()
+        const hs = useHomeStore.getState()
         const snapshot: WorkspaceSnapshot = {
           panels: ws.panels,
           focusMode: ws.focusMode,
           currentColor: ds.currentColor,
           originalColor: ds.originalColor,
           activeBrushId: ds.activeBrushId,
+          lastNewDocument: hs.lastNewDocument ?? undefined,
         }
         void saveWorkspaceState(JSON.stringify(snapshot)).catch(() => {
           // Non-fatal: persistence retry happens on the next layout or colour change.
         })
       }, 300)
     }
+
+    const loadRecents = loadRecentFilesJson()
+      .then((raw) => {
+        if (!raw) {
+          useHomeStore.getState().setRecentFiles([])
+          return
+        }
+        const parsed = JSON.parse(raw)
+        if (Array.isArray(parsed)) {
+          const valid = parsed.filter(
+            (item): item is RecentFile =>
+              Boolean(item) &&
+              typeof item.id === 'string' &&
+              typeof item.path === 'string' &&
+              typeof item.filename === 'string' &&
+              typeof item.width === 'number' &&
+              typeof item.height === 'number',
+          )
+          useHomeStore.getState().setRecentFiles(valid)
+        } else {
+          useHomeStore.getState().setRecentFiles([])
+        }
+      })
+      .catch(() => {
+        useHomeStore.getState().setRecentFiles([])
+      })
 
     const recoverDraft = loadAutosaveDraft()
       .then(async (draft) => {
@@ -87,10 +121,14 @@ export default function App() {
             .getState()
             .hydrateColors(parsed.currentColor, parsed.originalColor)
           useDrawingStore.getState().hydrateBrushPreset(parsed.activeBrushId)
+          if (parsed.lastNewDocument) {
+            useHomeStore.getState().setLastNewDocument(parsed.lastNewDocument)
+          }
         })
         .catch(() => {
           // Ignore unreadable persisted state and keep defaults.
         }),
+      loadRecents,
       recoverDraft,
     ]).finally(() => {
       hydrated = true
@@ -114,10 +152,25 @@ export default function App() {
       schedulePersist()
     })
 
+    const unsubHome = useHomeStore.subscribe((state, prevState) => {
+      if (state.lastNewDocument !== prevState.lastNewDocument) {
+        schedulePersist()
+      }
+      if (
+        state.recentFilesHydrated &&
+        state.recentFiles !== prevState.recentFiles
+      ) {
+        void saveRecentFilesJson(JSON.stringify(state.recentFiles)).catch(() => {
+          // Non-fatal recent files persistence error
+        })
+      }
+    })
+
     return () => {
       window.clearTimeout(saveTimer)
       unsubWorkspace()
       unsubDrawing()
+      unsubHome()
     }
   }, [])
 
@@ -127,6 +180,7 @@ export default function App() {
         {view === 'home' && <HomeScreen />}
         {view === 'drawing' && <DrawingView />}
       </div>
+      <NewDocumentDialog />
     </div>
   )
 }

@@ -90,4 +90,8 @@
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='6.5' fill='none' stroke='%23ffffff' stroke-width='3.4'/%3E%3Cpath d='M5.6 5.6L14.4 14.4' stroke='%23ffffff' stroke-width='3.4' stroke-linecap='round'/%3E%3Ccircle cx='10' cy='10' r='6.5' fill='none' stroke='%23232323' stroke-width='1.7'/%3E%3Cpath d='M5.6 5.6L14.4 14.4' stroke='%23232323' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E")
     10 10,
     not-allowed;
+  --ave-cursor-eyedropper:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cpath d='M13.5 2.5L17.5 6.5L15 9L16 10L14.5 11.5L13.5 10.5L7.5 16.5L3 17.5L4 13L10 7L9 6L10.5 4.5L11.5 5.5Z' fill='%23232323' stroke='%23ffffff' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E")
+    2 18,
+    crosshair;
 }

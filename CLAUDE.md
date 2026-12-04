@@ -42,11 +42,11 @@ write ships.** It is not scaffolding.
 
 | | |
 |---|---|
-| Spec | `Docs/PRD/AVE_PRD_v1.2.md` — v1.0 and v1.1 are history |
-| Milestone | **v0.8 — `.ora` read/write and autosave** |
-| Active task | `Docs/Task/AVE-009` (to be authored before implementing) |
-| Then | v0.9 — New Document dialog + home screen rebuilt on real files |
-| Completed | AVE-001 · AVE-002 · AVE-002.1 · AVE-002.2 · AVE-003 · AVE-004 · AVE-005 · AVE-006 · AVE-007 · AVE-008 |
+| Spec | `Docs/PRD/AVE_PRD_v1.2.md` — v1.0.0 shipped |
+| Milestone | **v1.0.0 — Full release milestone complete** |
+| Active task | None (all planned v0.1–v1.0.0 milestones implemented & verified) |
+| Installer | `src-tauri/target/release/bundle/nsis/Ave_1.0.0_x64-setup.exe` |
+| Completed | AVE-001 · AVE-002 · AVE-002.1 · AVE-002.2 · AVE-003 · AVE-004 · AVE-005 · AVE-006 · AVE-007 · AVE-008 · AVE-009 · AVE-010 · AVE-011 · AVE-012 |
 
 Toolbar polish after the owner's second test (darker canvas surround, toolbar
 sizing, "Ana Menü" button, Turkish labels) is already applied — do not redo it.

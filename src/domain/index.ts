@@ -2,6 +2,7 @@ export type { PanelConfig, PanelId, PanelMode } from './panel'
 export { DEFAULT_PANELS, nextPanelMode } from './panel'
 export type { WorkspaceSnapshot, WorkspaceState } from './workspace'
 export type { RecentFile, RecentFileId } from './recentFile'
+export { upsertRecentFile, removeRecentFile, formatRecentDateTr } from './recentFile'
 export type {
   StrokePoint,
   BrushKind,
@@ -98,13 +99,26 @@ export {
 } from './color'
 export type { BlendMode, Layer } from './layer'
 export { createDefaultLayer } from './layer'
-export type { AutosaveStatus, LoadedLayerBitmap } from './document'
+export type {
+  BitDepth,
+  AutosaveStatus,
+  LoadedLayerBitmap,
+  DocumentPreset,
+  NewDocumentSpec,
+} from './document'
 export {
   DEFAULT_CANVAS_WIDTH,
   DEFAULT_CANVAS_HEIGHT,
+  MIN_CANVAS_DIMENSION,
   MAX_CANVAS_DIMENSION,
   DEFAULT_DOCUMENT_DPI,
+  DEFAULT_BIT_DEPTH,
+  DOCUMENT_MEMORY_BUDGET_BYTES,
   DEFAULT_DOCUMENT_NAME,
+  DOCUMENT_PRESETS,
+  clampCanvasDimension,
+  clampDocumentDpi,
+  computeDynamicLayerEstimate,
   extractDocumentNameFromPath,
   computeNextLayerNumber,
 } from './document'

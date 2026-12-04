@@ -265,6 +265,7 @@ async fn run_gmic_effect(
 }
 
 const WORKSPACE_STATE_FILE: &str = "workspace-state.json";
+const RECENT_FILES_FILE: &str = "recent-files.json";
 const AUTOSAVE_DIR: &str = "autosave";
 const AUTOSAVE_ORA_FILE: &str = "draft.ora";
 const AUTOSAVE_ORA_TMP_FILE: &str = "draft.ora.tmp";
@@ -276,6 +277,14 @@ fn workspace_state_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .app_config_dir()
         .map_err(|err| format!("failed to resolve app config dir: {err}"))?;
     Ok(dir.join(WORKSPACE_STATE_FILE))
+}
+
+fn recent_files_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|err| format!("failed to resolve app config dir: {err}"))?;
+    Ok(dir.join(RECENT_FILES_FILE))
 }
 
 fn autosave_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -305,6 +314,45 @@ fn save_workspace_state(app: tauri::AppHandle, json: String) -> Result<(), Strin
             .map_err(|err| format!("failed to create config dir: {err}"))?;
     }
     fs::write(&path, json).map_err(|err| format!("failed to write workspace state: {err}"))
+}
+
+#[tauri::command]
+fn load_recent_files(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let path = recent_files_path(&app)?;
+    if !path.exists() {
+        return Ok(None);
+    }
+    fs::read_to_string(&path)
+        .map(Some)
+        .map_err(|err| format!("failed to read recent files: {err}"))
+}
+
+#[tauri::command]
+fn save_recent_files(app: tauri::AppHandle, json: String) -> Result<(), String> {
+    let path = recent_files_path(&app)?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|err| format!("failed to create config dir: {err}"))?;
+    }
+    fs::write(&path, json).map_err(|err| format!("failed to write recent files: {err}"))
+}
+
+#[tauri::command]
+fn read_file_bytes(path: String) -> Result<tauri::ipc::Response, String> {
+    let file_path = Path::new(&path);
+    let ext = file_path
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    if !matches!(ext.as_str(), "ora" | "png" | "jpg" | "jpeg" | "webp" | "bmp") {
+        return Err("UNSUPPORTED_EXTENSION".to_string());
+    }
+    if !file_path.is_file() {
+        return Err("NOT_FOUND".to_string());
+    }
+    let bytes = fs::read(file_path).map_err(|err| format!("failed to read file: {err}"))?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 #[tauri::command]
@@ -379,6 +427,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             load_workspace_state,
             save_workspace_state,
+            load_recent_files,
+            save_recent_files,
+            read_file_bytes,
             save_autosave_draft_bytes,
             save_autosave_draft_meta,
             load_autosave_draft_bytes,

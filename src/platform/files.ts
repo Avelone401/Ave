@@ -285,6 +285,45 @@ export async function saveWorkspaceState(json: string): Promise<void> {
   await invoke('save_workspace_state', { json })
 }
 
+const RECENT_FILES_LOCAL_KEY = 'ave_recent_files_v1'
+
+/** Loads persisted recent files JSON from Tauri app config dir (or browser localStorage). */
+export async function loadRecentFilesJson(): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    try {
+      return window.localStorage.getItem(RECENT_FILES_LOCAL_KEY)
+    } catch {
+      return null
+    }
+  }
+  return invoke<string | null>('load_recent_files')
+}
+
+/** Persists recent files JSON to Tauri app config dir (or browser localStorage). */
+export async function saveRecentFilesJson(json: string): Promise<void> {
+  if (!isTauriRuntime()) {
+    try {
+      window.localStorage.setItem(RECENT_FILES_LOCAL_KEY, json)
+    } catch {
+      // Ignore storage quota errors in browser dev mode
+    }
+    return
+  }
+  await invoke('save_recent_files', { json })
+}
+
+/** Reads bytes from a known recent document/image path; returns null if missing. */
+export async function readFileBytesByPath(path: string): Promise<Uint8Array | null> {
+  if (!isTauriRuntime()) return null
+  try {
+    const buf = await invoke<ArrayBuffer>('read_file_bytes', { path })
+    if (!buf || buf.byteLength === 0) return null
+    return new Uint8Array(buf)
+  } catch {
+    return null
+  }
+}
+
 export type GmicEngineStatus = {
   available: boolean
   version: string

@@ -8,7 +8,7 @@ import {
   type CanvasSurfaceHandle,
 } from '@/canvas'
 import { findEffectById, type LastAppliedEffect } from '@/domain'
-import { useWorkspaceStore } from '@/state'
+import { useHomeStore, useWorkspaceStore } from '@/state'
 import { EffectsStudioModal } from '../effects/EffectsStudioModal'
 import { BrushPanel } from '../panels/BrushPanel'
 import { ColorPickerPanel } from '../panels/ColorPickerPanel'
@@ -29,6 +29,7 @@ export function DrawingView() {
   const workspaceRef = useRef<HTMLDivElement>(null)
 
   const focusMode = useWorkspaceStore((state) => state.focusMode)
+  const newDocDialogOpen = useHomeStore((state) => state.newDocDialogOpen)
   const docActions = useDocumentActions(canvasRef)
 
   const [effectsOpen, setEffectsOpen] = useState(false)
@@ -126,7 +127,7 @@ export function DrawingView() {
 
   useDrawingShortcuts({
     ...menuActions,
-    disabled: effectsOpen,
+    disabled: effectsOpen || newDocDialogOpen,
     onOpenEffectsStudio: () => handleOpenEffectsStudio(),
     onApplySelection: () => canvasRef.current?.applySelectionTransform(),
     onCancelSelection: () => canvasRef.current?.cancelSelection(),

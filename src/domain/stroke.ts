@@ -6,7 +6,7 @@ export interface StrokePoint {
   pressure: number // 0..1, default 0.5 when unsupported
 }
 
-export type Tool = 'brush' | 'eraser' | 'fill' | 'select' | 'wand'
+export type Tool = 'brush' | 'eraser' | 'fill' | 'eyedropper' | 'select' | 'wand'
 
 export type BrushKind =
   | 'pen'

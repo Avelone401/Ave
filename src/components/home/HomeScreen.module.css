@@ -19,6 +19,77 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--ave-space-8);
+  gap: var(--ave-space-6);
   width: min(960px, 100%);
+}
+
+.actionRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: center;
+  gap: var(--ave-space-4);
+}
+
+.openCard {
+  composes: focusRing from '../../styles/global.module.css';
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ave-space-2);
+  width: 240px;
+  height: 156px;
+  padding: var(--ave-space-4);
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-md);
+  background: var(--ave-surface);
+  color: var(--ave-text);
+  cursor: var(--ave-cursor-pointer);
+  text-align: center;
+}
+
+.openCard:hover {
+  background: var(--ave-surface-raised);
+  border-color: var(--ave-border-strong);
+}
+
+.openIcon {
+  font-size: calc(var(--ave-font-size) * 1.9);
+  font-weight: 300;
+  line-height: 1;
+  color: var(--ave-text);
+}
+
+.openTitle {
+  font-size: calc(var(--ave-font-size) * 1.2);
+  font-weight: 500;
+}
+
+.openSubtitle {
+  font-size: var(--ave-font-size-sm);
+  color: var(--ave-text-muted);
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ave-space-3);
+  width: min(560px, 100%);
+  padding: var(--ave-space-2) var(--ave-space-3);
+  border: 1px solid var(--ave-border-strong);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-overlay);
+  font-size: var(--ave-font-size-sm);
+  color: var(--ave-text);
+}
+
+.noticeClose {
+  composes: focusRing from '../../styles/global.module.css';
+  border: none;
+  background: transparent;
+  color: var(--ave-text-muted);
+  cursor: var(--ave-cursor-pointer);
+  padding: 2px 6px;
 }

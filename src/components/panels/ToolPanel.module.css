@@ -3,7 +3,35 @@
   flex-direction: column;
   gap: var(--ave-space-1);
   width: 100%;
-  min-width: 120px;
+  min-width: 152px;
+}
+
+.toolGrid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 3px;
+}
+
+.toolGrid .toolButton {
+  gap: 5px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.eyedropperRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ave-space-2);
+  padding: 2px 0;
+}
+
+.eyedropperSwatch {
+  width: 22px;
+  height: 16px;
+  border: 1px solid var(--ave-border-strong);
+  border-radius: var(--ave-radius-sm);
+  flex-shrink: 0;
 }
 
 .compactStack {

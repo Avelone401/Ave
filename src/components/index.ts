@@ -1,4 +1,5 @@
 export { HomeScreen } from './home/HomeScreen'
+export { NewDocumentDialog } from './home/NewDocumentDialog'
 export { DrawingView } from './drawing/DrawingView'
 export { TitleBar } from './window/TitleBar'
 export { ToolPanel } from './panels/ToolPanel'

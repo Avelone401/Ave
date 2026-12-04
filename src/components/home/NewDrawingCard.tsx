@@ -10,13 +10,13 @@ export function NewDrawingCard({ onClick }: NewDrawingCardProps) {
       type="button"
       className={styles.card}
       onClick={onClick}
-      aria-label="New Drawing. Create a blank canvas."
+      aria-label="Yeni Çizim. Özel boyut veya şablonla tuval oluştur."
     >
       <span className={styles.icon} aria-hidden="true">
         +
       </span>
-      <span className={styles.title}>New Drawing</span>
-      <span className={styles.subtitle}>Create a blank canvas</span>
+      <span className={styles.title}>Yeni Çizim</span>
+      <span className={styles.subtitle}>Özel boyut veya şablonla tuval oluştur</span>
     </button>
   )
 }

@@ -5,10 +5,10 @@
   align-items: center;
   justify-content: center;
   gap: var(--ave-space-2);
-  width: 320px;
-  height: 180px;
-  padding: var(--ave-space-6);
-  border: none;
+  width: 240px;
+  height: 156px;
+  padding: var(--ave-space-4);
+  border: 1px solid var(--ave-border);
   border-radius: var(--ave-radius-md);
   background: var(--ave-surface-raised);
   color: var(--ave-text);

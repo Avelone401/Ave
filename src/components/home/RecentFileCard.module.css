@@ -1,11 +1,17 @@
+.cardWrap {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
 .card {
   composes: focusRing from '../../styles/global.module.css';
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  width: 180px;
-  padding: var(--ave-space-4);
-  border: none;
+  width: 184px;
+  padding: var(--ave-space-3);
+  border: 1px solid var(--ave-border);
   border-radius: var(--ave-radius-md);
   background: var(--ave-surface-raised);
   color: var(--ave-text);
@@ -15,6 +21,7 @@
 
 .card:hover {
   background: var(--ave-surface-sunken);
+  border-color: var(--ave-border-strong);
 }
 
 .selected {
@@ -25,13 +32,37 @@
   width: 100%;
   aspect-ratio: 4 / 3;
   border-radius: var(--ave-radius-sm);
-  margin-bottom: var(--ave-space-4);
+  border: 1px solid var(--ave-border-subtle);
+  margin-bottom: var(--ave-space-2);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--ave-surface-overlay);
+  background-image:
+    linear-gradient(45deg, var(--ave-surface) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--ave-surface) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--ave-surface) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--ave-surface) 75%);
+  background-size: 12px 12px;
+  background-position:
+    0 0,
+    0 6px,
+    6px -6px,
+    -6px 0;
+}
+
+.thumbImg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 
 .details {
   display: flex;
   flex-direction: column;
-  gap: var(--ave-space-1);
+  gap: 2px;
 }
 
 .filename {
@@ -45,4 +76,35 @@
 .meta {
   font-size: var(--ave-font-size-sm);
   color: var(--ave-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.removeBtn {
+  composes: focusRing from '../../styles/global.module.css';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-overlay);
+  color: var(--ave-text-muted);
+  font-size: 12px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  cursor: var(--ave-cursor-pointer);
+}
+
+.cardWrap:hover .removeBtn,
+.cardWrap:focus-within .removeBtn {
+  opacity: 1;
+}
+
+.removeBtn:hover {
+  color: var(--ave-text);
+  background: var(--ave-surface-raised);
 }

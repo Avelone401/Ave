@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import {
+  DEFAULT_BIT_DEPTH,
   DEFAULT_BRUSH_CONFIG,
   DEFAULT_BRUSH_PRESETS,
   DEFAULT_CANVAS_HEIGHT,
@@ -10,6 +11,8 @@ import {
   DEFAULT_HSV_COLOR,
   DEFAULT_SELECTION_TRANSFORM,
   clampBrushSize,
+  clampCanvasDimension,
+  clampDocumentDpi,
   clampHsv,
   computeNextLayerNumber,
   createDefaultLayer,
@@ -17,6 +20,7 @@ import {
   hsvToHex,
   isIdentityTransform,
   type AutosaveStatus,
+  type BitDepth,
   type BlendMode,
   type BrushConfig,
   type BrushKind,
@@ -25,6 +29,7 @@ import {
   type HsvColor,
   type Layer,
   type LoadedLayerBitmap,
+  type NewDocumentSpec,
   type SelectionCombineMode,
   type SelectionMode,
   type SelectionState,
@@ -125,6 +130,7 @@ type DrawingState = {
   documentWidth: number
   documentHeight: number
   documentDpi: number
+  documentBitDepth: BitDepth
   filePath: string | null
   documentName: string
   isDirty: boolean
@@ -194,7 +200,7 @@ type DrawingActions = {
   clearLoadedLayerBitmaps: () => void
   markDocumentSaved: (filePath: string | null, documentName?: string) => void
   setAutosaveStatus: (status: AutosaveStatus, savedAt?: number) => void
-  reset: () => void
+  reset: (spec?: Partial<NewDocumentSpec>) => void
 }
 
 export type DrawingStore = DrawingState & DrawingActions
@@ -221,6 +227,7 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
   documentWidth: DEFAULT_CANVAS_WIDTH,
   documentHeight: DEFAULT_CANVAS_HEIGHT,
   documentDpi: DEFAULT_DOCUMENT_DPI,
+  documentBitDepth: DEFAULT_BIT_DEPTH,
   filePath: null,
   documentName: DEFAULT_DOCUMENT_NAME,
   isDirty: false,
@@ -667,9 +674,14 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
       lastSavedAt: savedAt ?? state.lastSavedAt,
     })),
 
-  reset: () =>
+  reset: (spec) =>
     set((state) => {
       const freshLayer = createDefaultLayer(1)
+      const nextW = spec?.width !== undefined ? clampCanvasDimension(spec.width) : DEFAULT_CANVAS_WIDTH
+      const nextH = spec?.height !== undefined ? clampCanvasDimension(spec.height) : DEFAULT_CANVAS_HEIGHT
+      const nextDpi = spec?.dpi !== undefined ? clampDocumentDpi(spec.dpi) : DEFAULT_DOCUMENT_DPI
+      const nextBitDepth: BitDepth = spec?.bitDepth === 16 ? 16 : DEFAULT_BIT_DEPTH
+      const nextName = spec?.documentName?.trim() || DEFAULT_DOCUMENT_NAME
       return {
         ops: [],
         redoStack: [],
@@ -679,11 +691,12 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
         activeLayerId: freshLayer.id,
         nextLayerNumber: 2,
         selection: null,
-        documentWidth: DEFAULT_CANVAS_WIDTH,
-        documentHeight: DEFAULT_CANVAS_HEIGHT,
-        documentDpi: DEFAULT_DOCUMENT_DPI,
+        documentWidth: nextW,
+        documentHeight: nextH,
+        documentDpi: nextDpi,
+        documentBitDepth: nextBitDepth,
         filePath: null,
-        documentName: DEFAULT_DOCUMENT_NAME,
+        documentName: nextName,
         isDirty: false,
         contentRevision: 0,
         autosaveStatus: 'idle',

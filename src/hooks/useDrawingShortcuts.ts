@@ -239,6 +239,11 @@ export function useDrawingShortcuts(actions: DrawingShortcutActions = {}) {
         return
       }
 
+      if (lower === 'i') {
+        setTool('eyedropper')
+        return
+      }
+
       if (lower === 's') {
         setTool('select')
         return
