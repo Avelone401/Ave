@@ -246,11 +246,14 @@ function aveGmicDevPlugin(): Plugin {
 
 export default defineConfig({
   plugins: [react(), aveGmicDevPlugin()],
+  optimizeDeps: {
+    exclude: ['onnxruntime-web'],
+  },
   server: {
     port: 5173,
     strictPort: true,
     watch: {
-      ignored: ['**/src-tauri/**'],
+      ignored: ['**/src-tauri/**', '**/public/ort/**', '**/public/models/**'],
     },
   },
   resolve: {

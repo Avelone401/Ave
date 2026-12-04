@@ -12,4 +12,10 @@ export {
   decodeImageBytesToRgbaFit,
   decodeOraBytes,
 } from './oraCodec'
+export {
+  getAiUpscalerBackend,
+  isAiModelAvailable,
+  upscaleRgbaAi,
+} from './aiUpscaler'
+export type { AiUpscaleBackend, AiUpscaleModel, AiUpscaleOptions } from './aiUpscaler'
 export { renderStroke } from './renderStroke'

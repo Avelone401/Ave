@@ -31,6 +31,7 @@ import {
   hitTestTransformBox,
   hsvToHex,
   invertSelectionMask,
+  isAiUpscaleAlgorithm,
   isIdentityTransform,
   morphSelectionMask,
   pointInSelectionBounds,
@@ -75,6 +76,7 @@ import {
   renderStrokeWithAlphaLock,
   type LayerCanvasBuffer,
 } from './renderOp'
+import { upscaleRgbaAi } from './aiUpscaler'
 import { renderStroke } from './renderStroke'
 import styles from './CanvasSurface.module.css'
 
@@ -199,6 +201,9 @@ export type UpscaleApplyOptions = {
   factor: UpscaleFactor
   algorithm: UpscaleAlgorithm
   sharpen: number
+  denoise?: number
+  onProgress?: (pct: number) => void
+  signal?: AbortSignal
 }
 
 export type CanvasSurfaceHandle = {
@@ -2601,12 +2606,13 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
             pixels,
           }
         },
-        applyUpscale: async ({ scope, factor, algorithm, sharpen }) => {
+        applyUpscale: async ({ scope, factor, algorithm, sharpen, denoise, onProgress, signal }) => {
           commitPendingSelectionTransform()
           rebuildLayerBuffersAndComposite()
           const state = useDrawingStore.getState()
           const w = state.documentWidth
           const h = state.documentHeight
+          const useAi = isAiUpscaleAlgorithm(algorithm)
 
           if (scope === 'document') {
             const nextW = w * factor
@@ -2615,22 +2621,60 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
               return false
             }
 
-            const layerBitmaps: LoadedLayerBitmap[] = []
+            const layerEntries: Array<{
+              layerId: string
+              orig: Uint8ClampedArray
+              bounds: NonNullable<ReturnType<typeof findOpaqueBounds>>
+            }> = []
+
             for (const layer of state.layers) {
               const orig = sampleLogicalPixels(false, layer.id, w, h)
-              if (!findOpaqueBounds(orig, w, h)) continue
-              const upscaled = upscaleRgba(orig, w, h, factor, algorithm, sharpen)
-              const pngBytes = await rgbaToPngBytes(
-                upscaled.pixels,
-                upscaled.width,
-                upscaled.height,
-              )
-              layerBitmaps.push({
-                layerId: layer.id,
-                pngBytes,
-                offsetX: 0,
-                offsetY: 0,
-              })
+              const bounds = findOpaqueBounds(orig, w, h)
+              if (bounds) layerEntries.push({ layerId: layer.id, orig, bounds })
+            }
+
+            const layerBitmaps: LoadedLayerBitmap[] = []
+            for (let i = 0; i < layerEntries.length; i++) {
+              const { layerId, orig, bounds } = layerEntries[i]
+              if (useAi) {
+                const subW = bounds.width
+                const subH = bounds.height
+                const subPixels = new Uint8ClampedArray(subW * subH * 4)
+                for (let row = 0; row < subH; row++) {
+                  const srcStart = ((bounds.y + row) * w + bounds.x) * 4
+                  subPixels.set(orig.subarray(srcStart, srcStart + subW * 4), row * subW * 4)
+                }
+                const upscaled = await upscaleRgbaAi(subPixels, subW, subH, factor, algorithm, {
+                  signal,
+                  onProgress: (pct) => {
+                    onProgress?.(Math.round((i * 100 + pct) / Math.max(1, layerEntries.length)))
+                  },
+                })
+                const pngBytes = await rgbaToPngBytes(
+                  upscaled.pixels,
+                  upscaled.width,
+                  upscaled.height,
+                )
+                layerBitmaps.push({
+                  layerId,
+                  pngBytes,
+                  offsetX: bounds.x * factor,
+                  offsetY: bounds.y * factor,
+                })
+              } else {
+                const upscaled = upscaleRgba(orig, w, h, factor, algorithm, sharpen, denoise ?? 0.25)
+                const pngBytes = await rgbaToPngBytes(
+                  upscaled.pixels,
+                  upscaled.width,
+                  upscaled.height,
+                )
+                layerBitmaps.push({
+                  layerId,
+                  pngBytes,
+                  offsetX: 0,
+                  offsetY: 0,
+                })
+              }
             }
 
             state.loadDocument({
@@ -2662,7 +2706,9 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
             subPixels.set(full.pixels.subarray(srcStart, srcStart + subW * 4), row * subW * 4)
           }
 
-          const up = upscaleRgba(subPixels, subW, subH, factor, algorithm, sharpen)
+          const up = useAi
+            ? await upscaleRgbaAi(subPixels, subW, subH, factor, algorithm, { onProgress, signal })
+            : upscaleRgba(subPixels, subW, subH, factor, algorithm, sharpen, denoise ?? 0.25)
           const centerX = full.x + bounds.x + subW / 2
           const centerY = full.y + bounds.y + subH / 2
           const dstLeft = Math.round(centerX - up.width / 2)

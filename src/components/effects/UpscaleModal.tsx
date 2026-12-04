@@ -1,13 +1,21 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import type { CanvasSurfaceHandle, CapturedUpscaleTarget } from '@/canvas'
+import {
+  getAiUpscalerBackend,
+  upscaleRgbaAi,
+  type AiUpscaleModel,
+  type CanvasSurfaceHandle,
+  type CapturedUpscaleTarget,
+} from '@/canvas'
 import {
   MAX_CANVAS_DIMENSION,
   computeDynamicLayerEstimate,
   computeUpscaledDimensions,
   findOpaqueBounds,
+  isAiUpscaleAlgorithm,
   upscaleRgba,
   type UpscaleAlgorithm,
   type UpscaleFactor,
+  type UpscaleResult,
 } from '@/domain'
 import { useDrawingStore } from '@/state'
 import styles from './UpscaleModal.module.css'
@@ -19,22 +27,25 @@ type UpscaleModalProps = {
   onClose: () => void
 }
 
+type FastAlgorithm = 'illustration' | 'photo' | 'pixel'
+type EngineTab = 'fast' | 'ai'
+
 const FACTORS: readonly UpscaleFactor[] = [2, 3, 4]
 
-const ALGORITHMS: Array<{
-  id: UpscaleAlgorithm
+const FAST_ALGORITHMS: Array<{
+  id: FastAlgorithm
   label: string
   hint: string
 }> = [
   {
     id: 'illustration',
-    label: 'Çizim & İllüstrasyon (Lanczos-3)',
-    hint: 'Temiz çizgi ve anime konturları için sıfır halo keskinleştirme',
+    label: 'Çizim & Anime (Anime4K + FSR)',
+    hint: 'Çizgi inceltme, JPEG temizleme ve adaptif netlik',
   },
   {
     id: 'photo',
-    label: 'Fotoğraf & Boyama (Bicubic)',
-    hint: 'Yumuşak ton geçişleri ve doğal doku koruması',
+    label: 'Fotoğraf & Boyama (IBP + FSR)',
+    hint: 'Geri projeksiyon ve doğal mikro-detay kazanımı',
   },
   {
     id: 'pixel',
@@ -43,17 +54,36 @@ const ALGORITHMS: Array<{
   },
 ]
 
-const PREVIEW_CROP_SIZE = 120
+const AI_ALGORITHMS: Array<{
+  id: AiUpscaleModel
+  label: string
+  hint: string
+}> = [
+  {
+    id: 'ai-anime',
+    label: 'Real-ESRGAN Anime v3 (AI)',
+    hint: 'Çizim ve anime için gerçek AI süper çözünürlük (~2.4 MB)',
+  },
+  {
+    id: 'ai-photo',
+    label: 'Real-ESRGAN Fotoğraf v3 (AI)',
+    hint: 'Fotoğraf ve boyama için gerçek AI detay üretimi (~4.6 MB)',
+  },
+]
+
+const PREVIEW_CROP_FAST = 120
+const PREVIEW_CROP_AI = 96
 const PREVIEW_BOX_SIZE = 360
 
 function buildCropBuffer(
   pixels: Uint8ClampedArray,
   width: number,
   height: number,
+  cropSide: number,
 ): { cropW: number; cropH: number; cropPixels: Uint8ClampedArray } {
   const bounds = findOpaqueBounds(pixels, width, height)
-  const cropW = Math.min(width, PREVIEW_CROP_SIZE)
-  const cropH = Math.min(height, PREVIEW_CROP_SIZE)
+  const cropW = Math.min(width, cropSide)
+  const cropH = Math.min(height, cropSide)
 
   const cx = bounds ? bounds.x + Math.floor(bounds.width / 2) : Math.floor(width / 2)
   const cy = bounds ? bounds.y + Math.floor(bounds.height / 2) : Math.floor(height / 2)
@@ -69,7 +99,7 @@ function buildCropBuffer(
   return { cropW, cropH, cropPixels }
 }
 
-/** Offline monochrome Upscale Studio modal (`2x / 3x / 4x`) with split-wipe live preview. */
+/** Dual-engine offline Upscale Studio modal (`Hızlı Anime4K/FSR` & `Real-ESRGAN AI`). */
 export function UpscaleModal({
   open,
   initialScope,
@@ -77,23 +107,35 @@ export function UpscaleModal({
   onClose,
 }: UpscaleModalProps) {
   const previewCanvasRef = useRef<HTMLCanvasElement>(null)
+  const applyAbortRef = useRef<AbortController | null>(null)
   const bitDepth = useDrawingStore((state) => state.documentBitDepth)
 
   const [scope, setScope] = useState<'document' | 'layer'>(initialScope)
   const [factor, setFactor] = useState<UpscaleFactor>(2)
-  const [algorithm, setAlgorithm] = useState<UpscaleAlgorithm>('illustration')
-  const [sharpen, setSharpen] = useState(35)
+  const [engineTab, setEngineTab] = useState<EngineTab>('fast')
+  const [fastAlgo, setFastAlgo] = useState<FastAlgorithm>('illustration')
+  const [aiAlgo, setAiAlgo] = useState<AiUpscaleModel>('ai-anime')
+  const [sharpen, setSharpen] = useState(55)
+  const [denoise, setDenoise] = useState(25)
   const [splitRatio, setSplitRatio] = useState(0.5)
   const [isDraggingSplit, setIsDraggingSplit] = useState(false)
   const [isApplying, setIsApplying] = useState(false)
+  const [applyProgress, setApplyProgress] = useState(0)
   const [target, setTarget] = useState<CapturedUpscaleTarget | null>(null)
   const [errorText, setErrorText] = useState<string | null>(null)
+
+  const [aiPreviewResult, setAiPreviewResult] = useState<UpscaleResult | null>(null)
+  const [aiPreviewLoading, setAiPreviewLoading] = useState(false)
+  const [aiBackendLabel, setAiBackendLabel] = useState<string>('Yerel AI')
+
+  const algorithm: UpscaleAlgorithm = engineTab === 'ai' ? aiAlgo : fastAlgo
 
   useEffect(() => {
     if (!open) return
     setScope(initialScope)
     setErrorText(null)
     setIsApplying(false)
+    setApplyProgress(0)
   }, [open, initialScope])
 
   useEffect(() => {
@@ -114,9 +156,13 @@ export function UpscaleModal({
   useEffect(() => {
     if (!open) return
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !isApplying) {
+      if (event.key === 'Escape') {
         event.stopPropagation()
-        onClose()
+        if (isApplying) {
+          applyAbortRef.current?.abort()
+        } else {
+          onClose()
+        }
       }
     }
     window.addEventListener('keydown', onKeyDown, true)
@@ -125,24 +171,63 @@ export function UpscaleModal({
 
   const cropData = useMemo(() => {
     if (!target) return null
-    return buildCropBuffer(target.pixels, target.width, target.height)
-  }, [target])
+    const cropSize = engineTab === 'ai' ? PREVIEW_CROP_AI : PREVIEW_CROP_FAST
+    return buildCropBuffer(target.pixels, target.width, target.height, cropSize)
+  }, [target, engineTab])
 
-  const upscaledCrop = useMemo(() => {
-    if (!cropData) return null
+  const fastCrop = useMemo(() => {
+    if (!cropData || engineTab !== 'fast') return null
     return upscaleRgba(
       cropData.cropPixels,
       cropData.cropW,
       cropData.cropH,
       factor,
-      algorithm,
+      fastAlgo,
       sharpen / 100,
+      denoise / 100,
     )
-  }, [cropData, factor, algorithm, sharpen])
+  }, [cropData, engineTab, factor, fastAlgo, sharpen, denoise])
+
+  useEffect(() => {
+    const b = getAiUpscalerBackend(aiAlgo)
+    setAiBackendLabel(b === 'webgpu' ? 'WebGPU' : b === 'wasm' ? 'WASM' : 'Yerel AI')
+  }, [aiAlgo])
+
+  useEffect(() => {
+    if (!open || !cropData || engineTab !== 'ai') {
+      setAiPreviewResult(null)
+      setAiPreviewLoading(false)
+      return
+    }
+
+    const controller = new AbortController()
+    setAiPreviewLoading(true)
+    setErrorText(null)
+
+    void upscaleRgbaAi(cropData.cropPixels, cropData.cropW, cropData.cropH, factor, aiAlgo, {
+      signal: controller.signal,
+    })
+      .then((res) => {
+        if (controller.signal.aborted) return
+        setAiPreviewResult(res)
+        const b = getAiUpscalerBackend(aiAlgo)
+        if (b) setAiBackendLabel(b === 'webgpu' ? 'WebGPU' : 'WASM')
+        setAiPreviewLoading(false)
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return
+        setAiPreviewLoading(false)
+        setErrorText(err instanceof Error ? err.message : 'AI önizleme çalıştırılamadı.')
+      })
+
+    return () => controller.abort()
+  }, [open, cropData, engineTab, factor, aiAlgo])
+
+  const previewResult = engineTab === 'ai' ? aiPreviewResult : fastCrop
 
   useEffect(() => {
     const canvas = previewCanvasRef.current
-    if (!open || !canvas || !cropData || !upscaledCrop) return
+    if (!open || !canvas || !cropData) return
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
@@ -161,46 +246,49 @@ export function UpscaleModal({
         0,
       )
 
-    const afterCanvas = document.createElement('canvas')
-    afterCanvas.width = upscaledCrop.width
-    afterCanvas.height = upscaledCrop.height
-    afterCanvas
-      .getContext('2d')
-      ?.putImageData(
-        new ImageData(
-          new Uint8ClampedArray(upscaledCrop.pixels),
-          upscaledCrop.width,
-          upscaledCrop.height,
-        ),
-        0,
-        0,
-      )
-
     const splitX = Math.round(w * splitRatio)
 
     // Left: Nearest-neighbor original preview ("Öncesi")
     ctx.save()
     ctx.beginPath()
-    ctx.rect(0, 0, splitX, h)
+    ctx.rect(0, 0, previewResult ? splitX : w, h)
     ctx.clip()
     ctx.imageSmoothingEnabled = false
     ctx.drawImage(beforeCanvas, 0, 0, w, h)
     ctx.restore()
 
-    // Right: Live upscaled result ("Sonrası")
-    ctx.save()
-    ctx.beginPath()
-    ctx.rect(splitX, 0, w - splitX, h)
-    ctx.clip()
-    ctx.imageSmoothingEnabled = algorithm !== 'pixel'
-    ctx.drawImage(afterCanvas, 0, 0, w, h)
-    ctx.restore()
+    if (previewResult) {
+      const afterCanvas = document.createElement('canvas')
+      afterCanvas.width = previewResult.width
+      afterCanvas.height = previewResult.height
+      afterCanvas
+        .getContext('2d')
+        ?.putImageData(
+          new ImageData(
+            new Uint8ClampedArray(previewResult.pixels),
+            previewResult.width,
+            previewResult.height,
+          ),
+          0,
+          0,
+        )
+
+      // Right: Live upscaled result ("Sonrası")
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(splitX, 0, w - splitX, h)
+      ctx.clip()
+      ctx.imageSmoothingEnabled = algorithm !== 'pixel'
+      ctx.drawImage(afterCanvas, 0, 0, w, h)
+      ctx.restore()
+
+      afterCanvas.width = 0
+      afterCanvas.height = 0
+    }
 
     beforeCanvas.width = 0
     beforeCanvas.height = 0
-    afterCanvas.width = 0
-    afterCanvas.height = 0
-  }, [open, cropData, upscaledCrop, splitRatio, algorithm])
+  }, [open, cropData, previewResult, splitRatio, algorithm])
 
   if (!open) return null
 
@@ -242,7 +330,10 @@ export function UpscaleModal({
 
   async function handleApply() {
     if (!canApply) return
+    const controller = new AbortController()
+    applyAbortRef.current = controller
     setIsApplying(true)
+    setApplyProgress(0)
     setErrorText(null)
     try {
       const ok = await canvasRef.current?.applyUpscale({
@@ -250,6 +341,9 @@ export function UpscaleModal({
         factor,
         algorithm,
         sharpen: sharpen / 100,
+        denoise: denoise / 100,
+        onProgress: (pct) => setApplyProgress(pct),
+        signal: controller.signal,
       })
       if (!ok) {
         setErrorText(
@@ -262,8 +356,17 @@ export function UpscaleModal({
       }
       onClose()
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setIsApplying(false)
+        setApplyProgress(0)
+        return
+      }
       setErrorText(err instanceof Error ? err.message : 'Büyütme uygulanamadı.')
       setIsApplying(false)
+    } finally {
+      if (applyAbortRef.current === controller) {
+        applyAbortRef.current = null
+      }
     }
   }
 
@@ -284,7 +387,9 @@ export function UpscaleModal({
         <header className={styles.header}>
           <div className={styles.headerLeft}>
             <span className={styles.title}>Çevrimdışı Upscale Stüdyosu</span>
-            <span className={styles.badge}>Yerleşik</span>
+            <span className={styles.badge}>
+              {engineTab === 'ai' ? aiBackendLabel : 'Yerleşik'}
+            </span>
           </div>
           <button
             type="button"
@@ -340,6 +445,12 @@ export function UpscaleModal({
               <span className={`${styles.cornerTag} ${styles.cornerRight}`}>
                 Sonrası ({factor}x)
               </span>
+
+              {aiPreviewLoading && (
+                <span className={styles.aiStatusPill} data-testid="ai-preview-status">
+                  AI önizleme hazırlanıyor...
+                </span>
+              )}
             </div>
 
             <p className={styles.previewHint}>
@@ -355,6 +466,7 @@ export function UpscaleModal({
                   type="button"
                   className={`${styles.segButton} ${scope === 'document' ? styles.selected : ''}`}
                   aria-pressed={scope === 'document'}
+                  disabled={isApplying}
                   onClick={() => setScope('document')}
                 >
                   Tüm Belge
@@ -363,6 +475,7 @@ export function UpscaleModal({
                   type="button"
                   className={`${styles.segButton} ${scope === 'layer' ? styles.selected : ''}`}
                   aria-pressed={scope === 'layer'}
+                  disabled={isApplying}
                   onClick={() => setScope('layer')}
                 >
                   Aktif Katman
@@ -380,7 +493,7 @@ export function UpscaleModal({
                   const check = target
                     ? computeUpscaledDimensions(target.width, target.height, f)
                     : { exceedsLimit: false }
-                  const disabled = scope === 'document' && check.exceedsLimit
+                  const disabled = isApplying || (scope === 'document' && check.exceedsLimit)
                   return (
                     <button
                       key={f}
@@ -389,7 +502,7 @@ export function UpscaleModal({
                       disabled={disabled}
                       aria-pressed={factor === f}
                       title={
-                        disabled
+                        scope === 'document' && check.exceedsLimit
                           ? `${MAX_CANVAS_DIMENSION} px belge sınırını aşıyor`
                           : `${f}x büyüt`
                       }
@@ -403,45 +516,129 @@ export function UpscaleModal({
             </div>
 
             <div className={styles.section}>
-              <span className={styles.sectionTitle}>Algoritma</span>
-              <div className={styles.algoList} role="radiogroup" aria-label="Upscale algoritması">
-                {ALGORITHMS.map((algo) => (
-                  <button
-                    key={algo.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={algorithm === algo.id}
-                    className={`${styles.algoButton} ${
-                      algorithm === algo.id ? styles.selected : ''
-                    }`}
-                    onClick={() => setAlgorithm(algo.id)}
-                  >
-                    <span className={styles.algoTitle}>{algo.label}</span>
-                    <span className={styles.algoHint}>{algo.hint}</span>
-                  </button>
-                ))}
+              <span className={styles.sectionTitle}>Motor</span>
+              <div className={styles.segmented} role="tablist" aria-label="Upscale motoru">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={engineTab === 'fast'}
+                  className={`${styles.segButton} ${engineTab === 'fast' ? styles.selected : ''}`}
+                  disabled={isApplying}
+                  onClick={() => setEngineTab('fast')}
+                >
+                  Hızlı (Anime4K/FSR)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={engineTab === 'ai'}
+                  className={`${styles.segButton} ${engineTab === 'ai' ? styles.selected : ''}`}
+                  disabled={isApplying}
+                  onClick={() => setEngineTab('ai')}
+                >
+                  Yapay Zeka (AI)
+                </button>
               </div>
             </div>
 
             <div className={styles.section}>
-              <div className={styles.sliderHeader}>
-                <span className={styles.sectionTitle}>Keskinlik</span>
-                <span className={styles.sliderValue}>
-                  {algorithm === 'pixel' ? 'Kapalı' : `%${sharpen}`}
-                </span>
+              <span className={styles.sectionTitle}>Algoritma</span>
+              <div className={styles.algoList} role="radiogroup" aria-label="Upscale algoritması">
+                {engineTab === 'fast'
+                  ? FAST_ALGORITHMS.map((algo) => (
+                      <button
+                        key={algo.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={fastAlgo === algo.id}
+                        disabled={isApplying}
+                        className={`${styles.algoButton} ${
+                          fastAlgo === algo.id ? styles.selected : ''
+                        }`}
+                        onClick={() => setFastAlgo(algo.id)}
+                      >
+                        <span className={styles.algoTitle}>{algo.label}</span>
+                        <span className={styles.algoHint}>{algo.hint}</span>
+                      </button>
+                    ))
+                  : AI_ALGORITHMS.map((algo) => (
+                      <button
+                        key={algo.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={aiAlgo === algo.id}
+                        disabled={isApplying}
+                        className={`${styles.algoButton} ${
+                          aiAlgo === algo.id ? styles.selected : ''
+                        }`}
+                        onClick={() => setAiAlgo(algo.id)}
+                      >
+                        <span className={styles.algoTitle}>{algo.label}</span>
+                        <span className={styles.algoHint}>{algo.hint}</span>
+                      </button>
+                    ))}
               </div>
-              <input
-                type="range"
-                className={styles.slider}
-                min={0}
-                max={100}
-                step={5}
-                value={sharpen}
-                disabled={algorithm === 'pixel'}
-                aria-label="Upscale keskinlik"
-                onChange={(event) => setSharpen(Number(event.target.value))}
-              />
             </div>
+
+            {engineTab === 'fast' ? (
+              <>
+                <div className={styles.section}>
+                  <div className={styles.sliderHeader}>
+                    <span className={styles.sectionTitle}>Keskinlik</span>
+                    <span className={styles.sliderValue}>
+                      {fastAlgo === 'pixel' ? 'Kapalı' : `%${sharpen}`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    className={styles.slider}
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={sharpen}
+                    disabled={isApplying || fastAlgo === 'pixel'}
+                    aria-label="Upscale keskinlik"
+                    onChange={(event) => setSharpen(Number(event.target.value))}
+                  />
+                </div>
+
+                <div className={styles.section}>
+                  <div className={styles.sliderHeader}>
+                    <span className={styles.sectionTitle}>Gürültü Temizle</span>
+                    <span className={styles.sliderValue}>
+                      {fastAlgo === 'pixel' ? 'Kapalı' : `%${denoise}`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    className={styles.slider}
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={denoise}
+                    disabled={isApplying || fastAlgo === 'pixel'}
+                    aria-label="Gürültü temizleme"
+                    onChange={(event) => setDenoise(Number(event.target.value))}
+                  />
+                </div>
+              </>
+            ) : (
+              <span className={styles.metaLine}>
+                Yerel Real-ESRGAN ({aiBackendLabel}) — tamamen çevrimdışı çalışır.
+              </span>
+            )}
+
+            {isApplying && isAiUpscaleAlgorithm(algorithm) && (
+              <div className={styles.progressWrap} data-testid="ai-progress-bar">
+                <div className={styles.infoRow}>
+                  <span>AI işleniyor</span>
+                  <strong>%{applyProgress}</strong>
+                </div>
+                <div className={styles.progressTrack}>
+                  <div className={styles.progressFill} style={{ width: `${applyProgress}%` }} />
+                </div>
+              </div>
+            )}
 
             {target && (
               <div className={styles.infoCard}>
@@ -490,10 +687,15 @@ export function UpscaleModal({
           <button
             type="button"
             className={styles.cancelButton}
-            disabled={isApplying}
-            onClick={onClose}
+            onClick={() => {
+              if (isApplying) {
+                applyAbortRef.current?.abort()
+              } else {
+                onClose()
+              }
+            }}
           >
-            İptal
+            {isApplying ? 'Durdur' : 'İptal'}
           </button>
           <button
             type="button"
@@ -503,7 +705,11 @@ export function UpscaleModal({
               void handleApply()
             }}
           >
-            {isApplying ? 'Büyütülüyor...' : 'Büyütmeyi Uygula'}
+            {isApplying
+              ? isAiUpscaleAlgorithm(algorithm)
+                ? `Büyütülüyor %${applyProgress}...`
+                : 'Büyütülüyor...'
+              : 'Büyütmeyi Uygula'}
           </button>
         </footer>
       </div>

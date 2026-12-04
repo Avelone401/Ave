@@ -13,6 +13,8 @@ dist-ssr
 *.local
 src-tauri/target
 src-tauri/resources/gmic/
+public/models/
+public/ort/
 
 # Editor directories and files
 .vscode/*

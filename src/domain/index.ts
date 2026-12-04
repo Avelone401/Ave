@@ -180,6 +180,8 @@ export type {
 export {
   computeUpscaledDimensions,
   findOpaqueBounds,
+  isAiUpscaleAlgorithm,
+  resampleRgbaLanczos,
   upscaleRgba,
 } from './upscale'
 export type { ZipEntryInput, InflateRawFn } from './zip'

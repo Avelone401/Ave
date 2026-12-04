@@ -1,7 +1,19 @@
 import { MAX_CANVAS_DIMENSION } from './document'
 
 export type UpscaleFactor = 2 | 3 | 4
-export type UpscaleAlgorithm = 'illustration' | 'photo' | 'pixel'
+export type UpscaleAlgorithm =
+  | 'illustration'
+  | 'photo'
+  | 'pixel'
+  | 'ai-anime'
+  | 'ai-photo'
+
+/** Returns true when `algorithm` runs the local neural Real-ESRGAN ONNX upscaler. */
+export function isAiUpscaleAlgorithm(
+  algorithm: UpscaleAlgorithm,
+): algorithm is 'ai-anime' | 'ai-photo' {
+  return algorithm === 'ai-anime' || algorithm === 'ai-photo'
+}
 
 export type UpscaleResult = {
   width: number
@@ -233,54 +245,360 @@ function resampleSeparable(
   return out
 }
 
+/** Separable Lanczos-3 resampler exported for AI alpha & supersampling passes. */
+export function resampleRgbaLanczos(
+  pixels: Uint8ClampedArray,
+  srcW: number,
+  srcH: number,
+  dstW: number,
+  dstH: number,
+): Uint8ClampedArray {
+  return resampleSeparable(pixels, srcW, srcH, dstW, dstH, 3, lanczos3Weight)
+}
+
 /**
- * Edge-clamped 3x3 unsharp mask: boosts edge micro-contrast cleanly while clamping
- * within local min/max bounds so high-contrast lineart never gains halo ringing.
+ * Edge-preserving 3x3 bilateral denoise: smooths JPEG blocking & flat-area noise
+ * while keeping ink outlines and sharp boundaries intact.
  */
-function applyClampedUnsharp(
+function bilateralDenoiseRgba(
   pixels: Uint8ClampedArray,
   width: number,
   height: number,
-  amount: number,
+  strength: number,
 ): Uint8ClampedArray {
-  if (amount <= 0.01 || width < 3 || height < 3) return pixels
-  const gain = amount * 0.9
+  const s = Math.min(1, Math.max(0, strength))
+  if (s <= 0.02 || width < 3 || height < 3) return pixels
+  const sigmaColor = 8 + s * 36
+  const invTwoSigmaSq = 1 / (2 * sigmaColor * sigmaColor)
   const out = new Uint8ClampedArray(pixels)
 
-  for (let y = 1; y < height - 1; y++) {
-    const row = y * width
-    for (let x = 1; x < width - 1; x++) {
-      const idx = row + x
-      const off = idx * 4
-      const a = pixels[off + 3]
-      if (a < 8) continue
+  for (let y = 0; y < height; y++) {
+    const y0 = Math.max(0, y - 1)
+    const y1 = Math.min(height - 1, y + 1)
+    for (let x = 0; x < width; x++) {
+      const off = (y * width + x) * 4
+      if (pixels[off + 3] < 8) continue
 
-      for (let c = 0; c < 3; c++) {
-        const center = pixels[off + c]
-        let sum = 0
-        let minV = center
-        let maxV = center
-        let n = 0
+      const cr = pixels[off]
+      const cg = pixels[off + 1]
+      const cb = pixels[off + 2]
+      const x0 = Math.max(0, x - 1)
+      const x1 = Math.min(width - 1, x + 1)
 
-        for (let dy = -1; dy <= 1; dy++) {
-          const nRow = (y + dy) * width
-          for (let dx = -1; dx <= 1; dx++) {
-            const nOff = (nRow + x + dx) * 4
-            if (pixels[nOff + 3] < 8) continue
-            const v = pixels[nOff + c]
-            sum += v
-            n++
-            if (v < minV) minV = v
-            if (v > maxV) maxV = v
+      let sumR = 0
+      let sumG = 0
+      let sumB = 0
+      let wSum = 0
+
+      for (let ny = y0; ny <= y1; ny++) {
+        const rowOff = ny * width
+        const dyZero = ny === y
+        for (let nx = x0; nx <= x1; nx++) {
+          const nOff = (rowOff + nx) * 4
+          if (pixels[nOff + 3] < 16) continue
+          const dr = pixels[nOff] - cr
+          const dg = pixels[nOff + 1] - cg
+          const db = pixels[nOff + 2] - cb
+          const colorDistSq = (dr * dr + dg * dg + db * db) / 3
+          const spatialW = dyZero || nx === x ? 1 : 0.7
+          const w = spatialW * Math.exp(-colorDistSq * invTwoSigmaSq)
+          sumR += pixels[nOff] * w
+          sumG += pixels[nOff + 1] * w
+          sumB += pixels[nOff + 2] * w
+          wSum += w
+        }
+      }
+
+      if (wSum > 1e-5) {
+        out[off] = clampByte(sumR / wSum)
+        out[off + 1] = clampByte(sumG / wSum)
+        out[off + 2] = clampByte(sumB / wSum)
+      }
+    }
+  }
+
+  return out
+}
+
+/**
+ * Anime4K-inspired Push-Grad & Thin-Lines refiner:
+ * narrows blurred ramp edges toward their sharper neighbors on opaque interior pixels
+ * while leaving transparent boundaries untouched (zero dark-halo bleeding).
+ */
+function applyAnime4kRefine(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+  strength: number,
+  factor: UpscaleFactor,
+): Uint8ClampedArray {
+  const s = Math.min(1, Math.max(0, strength))
+  if (s <= 0.02 || width < 3 || height < 3) return pixels
+
+  const passes = factor >= 3 ? 2 : 1
+  const pushStrength = Math.min(0.62, 0.22 + s * 0.36)
+  let current = new Uint8ClampedArray(pixels)
+  const total = width * height
+  const luma = new Float32Array(total)
+  const grad = new Float32Array(total)
+
+  for (let pass = 0; pass < passes; pass++) {
+    for (let i = 0; i < total; i++) {
+      const off = i * 4
+      luma[i] = 0.299 * current[off] + 0.587 * current[off + 1] + 0.114 * current[off + 2]
+    }
+    for (let y = 1; y < height - 1; y++) {
+      const row = y * width
+      for (let x = 1; x < width - 1; x++) {
+        const i = row + x
+        const gx =
+          -luma[i - width - 1] +
+          luma[i - width + 1] -
+          2 * luma[i - 1] +
+          2 * luma[i + 1] -
+          luma[i + width - 1] +
+          luma[i + width + 1]
+        const gy =
+          -luma[i - width - 1] -
+          2 * luma[i - width] -
+          luma[i - width + 1] +
+          luma[i + width - 1] +
+          2 * luma[i + width] +
+          luma[i + width + 1]
+        grad[i] = Math.hypot(gx, gy) * 0.25
+      }
+    }
+
+    const next = new Uint8ClampedArray(current)
+    for (let y = 1; y < height - 1; y++) {
+      const row = y * width
+      for (let x = 1; x < width - 1; x++) {
+        const i = row + x
+        const off = i * 4
+        if (current[off + 3] < 200) continue
+        // Protect alpha edges from bleeding into interior
+        if (
+          current[(i - 1) * 4 + 3] < 200 ||
+          current[(i + 1) * 4 + 3] < 200 ||
+          current[(i - width) * 4 + 3] < 200 ||
+          current[(i + width) * 4 + 3] < 200
+        ) {
+          continue
+        }
+
+        const cG = grad[i]
+        if (cG < 6) continue
+
+        // Compare 4 opposite neighbor pairs; push ramp pixels toward lighter/darker sharp side.
+        const pairs: Array<[number, number]> = [
+          [i - width, i + width],
+          [i - 1, i + 1],
+          [i - width - 1, i + width + 1],
+          [i - width + 1, i + width - 1],
+        ]
+
+        let bestIdx = -1
+        let bestScore = cG
+        for (const [a, b] of pairs) {
+          const ga = grad[a]
+          const gb = grad[b]
+          // Candidate lies on a monotonic edge ramp between a and b; snap toward lower-gradient plateau
+          const la = luma[a]
+          const lb = luma[b]
+          const lc = luma[i]
+          const between = (lc >= la && lc <= lb) || (lc >= lb && lc <= la)
+          if (!between || Math.abs(la - lb) < 8) continue
+          const sharper = ga <= gb ? a : b
+          const minPairGrad = Math.min(ga, gb)
+          if (minPairGrad < bestScore) {
+            bestScore = minPairGrad
+            bestIdx = sharper
           }
         }
 
-        if (n <= 1) continue
-        const blur = sum / n
-        const detail = center - blur
-        const sharpened = center + detail * gain
-        // Clamp inside local 3x3 envelope to avoid overshoot halo rings.
-        out[off + c] = clampByte(Math.min(maxV, Math.max(minV, sharpened)))
+        if (bestIdx >= 0) {
+          const bOff = bestIdx * 4
+          const mix = pushStrength * Math.min(1, cG / 45)
+          next[off] = clampByte(current[off] * (1 - mix) + current[bOff] * mix)
+          next[off + 1] = clampByte(current[off + 1] * (1 - mix) + current[bOff + 1] * mix)
+          next[off + 2] = clampByte(current[off + 2] * (1 - mix) + current[bOff + 2] * mix)
+        }
+      }
+    }
+    current = next
+  }
+
+  return current
+}
+
+/**
+ * Iterative Back-Projection (IBP) for photography & painterly detail recovery:
+ * downsamples the upscaled buffer back to source resolution, computes the lost high-frequency
+ * error, and injects a clamped residual back into opaque interior pixels.
+ */
+function applyIterativeBackProjection(
+  orig: Uint8ClampedArray,
+  srcW: number,
+  srcH: number,
+  upscaled: Uint8ClampedArray,
+  dstW: number,
+  dstH: number,
+  iterations = 2,
+): Uint8ClampedArray {
+  if (dstW <= srcW || dstH <= srcH || srcW < 2 || srcH < 2) return upscaled
+  const cur = new Uint8ClampedArray(upscaled)
+  const scaleX = dstW / srcW
+  const scaleY = dstH / srcH
+  const errR = new Float32Array(srcW * srcH)
+  const errG = new Float32Array(srcW * srcH)
+  const errB = new Float32Array(srcW * srcH)
+
+  for (let iter = 0; iter < iterations; iter++) {
+    for (let sy = 0; sy < srcH; sy++) {
+      const y0 = Math.floor(sy * scaleY)
+      const y1 = Math.max(y0 + 1, Math.min(dstH, Math.floor((sy + 1) * scaleY)))
+      for (let sx = 0; sx < srcW; sx++) {
+        const sIdx = sy * srcW + sx
+        const sOff = sIdx * 4
+        if (orig[sOff + 3] < 220) {
+          errR[sIdx] = 0
+          errG[sIdx] = 0
+          errB[sIdx] = 0
+          continue
+        }
+        const x0 = Math.floor(sx * scaleX)
+        const x1 = Math.max(x0 + 1, Math.min(dstW, Math.floor((sx + 1) * scaleX)))
+
+        let sumR = 0
+        let sumG = 0
+        let sumB = 0
+        let count = 0
+        for (let dy = y0; dy < y1; dy++) {
+          const rowOff = dy * dstW
+          for (let dx = x0; dx < x1; dx++) {
+            const dOff = (rowOff + dx) * 4
+            if (cur[dOff + 3] < 220) continue
+            sumR += cur[dOff]
+            sumG += cur[dOff + 1]
+            sumB += cur[dOff + 2]
+            count++
+          }
+        }
+        if (count === 0) {
+          errR[sIdx] = 0
+          errG[sIdx] = 0
+          errB[sIdx] = 0
+          continue
+        }
+        errR[sIdx] = Math.max(-56, Math.min(56, orig[sOff] - sumR / count))
+        errG[sIdx] = Math.max(-56, Math.min(56, orig[sOff + 1] - sumG / count))
+        errB[sIdx] = Math.max(-56, Math.min(56, orig[sOff + 2] - sumB / count))
+      }
+    }
+
+    const gain = 0.55
+    for (let dy = 1; dy < dstH - 1; dy++) {
+      const fySrc = (dy + 0.5) / scaleY - 0.5
+      const y0 = clampCoord(Math.floor(fySrc), srcH)
+      const y1 = clampCoord(y0 + 1, srcH)
+      const fy = Math.min(1, Math.max(0, fySrc - y0))
+      for (let dx = 1; dx < dstW - 1; dx++) {
+        const dIdx = dy * dstW + dx
+        const dOff = dIdx * 4
+        if (cur[dOff + 3] < 220) continue
+        if (
+          cur[(dIdx - 1) * 4 + 3] < 220 ||
+          cur[(dIdx + 1) * 4 + 3] < 220 ||
+          cur[(dIdx - dstW) * 4 + 3] < 220 ||
+          cur[(dIdx + dstW) * 4 + 3] < 220
+        ) {
+          continue
+        }
+
+        const fxSrc = (dx + 0.5) / scaleX - 0.5
+        const x0 = clampCoord(Math.floor(fxSrc), srcW)
+        const x1 = clampCoord(x0 + 1, srcW)
+        const fx = Math.min(1, Math.max(0, fxSrc - x0))
+
+        const i00 = y0 * srcW + x0
+        const i10 = y0 * srcW + x1
+        const i01 = y1 * srcW + x0
+        const i11 = y1 * srcW + x1
+
+        const bilerp = (arr: Float32Array) =>
+          (arr[i00] * (1 - fx) + arr[i10] * fx) * (1 - fy) +
+          (arr[i01] * (1 - fx) + arr[i11] * fx) * fy
+
+        cur[dOff] = clampByte(cur[dOff] + bilerp(errR) * gain)
+        cur[dOff + 1] = clampByte(cur[dOff + 1] + bilerp(errG) * gain)
+        cur[dOff + 2] = clampByte(cur[dOff + 2] + bilerp(errB) * gain)
+      }
+    }
+  }
+
+  return cur
+}
+
+/**
+ * AMD FidelityFX RCAS (Robust Contrast-Adaptive Sharpening):
+ * sharpens local contrast along high-frequency edges while naturally damping high-contrast peaks
+ * so ink lines and textures stay crisp without overshoot halos.
+ */
+function applyFsrRcas(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+  sharpness: number,
+  stride = 1,
+): Uint8ClampedArray {
+  const s = Math.min(1, Math.max(0, sharpness))
+  if (s <= 0.01 || width < stride * 2 + 1 || height < stride * 2 + 1) return pixels
+
+  const out = new Uint8ClampedArray(pixels)
+  for (let y = stride; y < height - stride; y++) {
+    const row = y * width
+    for (let x = stride; x < width - stride; x++) {
+      const idx = row + x
+      const off = idx * 4
+      if (pixels[off + 3] < 200) continue
+
+      const oN = (idx - stride * width) * 4
+      const oS = (idx + stride * width) * 4
+      const oW = (idx - stride) * 4
+      const oE = (idx + stride) * 4
+      if (
+        pixels[oN + 3] < 200 ||
+        pixels[oS + 3] < 200 ||
+        pixels[oW + 3] < 200 ||
+        pixels[oE + 3] < 200
+      ) {
+        continue
+      }
+
+      const lumaNorm = (o: number) =>
+        (0.299 * pixels[o] + 0.587 * pixels[o + 1] + 0.114 * pixels[o + 2]) / 255
+
+      const ln = lumaNorm(oN)
+      const ls = lumaNorm(oS)
+      const lw = lumaNorm(oW)
+      const le = lumaNorm(oE)
+      const mn4 = Math.min(ln, ls, lw, le)
+      const mx4 = Math.max(ln, ls, lw, le)
+
+      const rawW = Math.max(-0.1875, Math.min(0, -Math.min(mn4, 1 - mx4) / (4 * mx4 + 1e-4)))
+      const w = rawW * s
+      const norm = 1 / (1 + 4 * w)
+
+      for (let c = 0; c < 3; c++) {
+        const center = pixels[off + c]
+        const nV = pixels[oN + c]
+        const sV = pixels[oS + c]
+        const wV = pixels[oW + c]
+        const eV = pixels[oE + c]
+        const sharp = (center + w * (nV + sV + wV + eV)) * norm
+        const localMin = Math.min(center, nV, sV, wV, eV)
+        const localMax = Math.max(center, nV, sV, wV, eV)
+        out[off + c] = clampByte(Math.min(localMax + 18, Math.max(localMin - 18, sharp)))
       }
     }
   }
@@ -390,9 +708,10 @@ function nearestScaleRgba(
 
 /**
  * Pure TypeScript offline upscale engine (`2x / 3x / 4x`):
- * - `illustration`: Lanczos-3 premultiplied resample + halo-free clamped sharpen
- * - `photo`: Catmull-Rom Bicubic resample + subtle detail recovery
+ * - `illustration`: Bilateral denoise + Lanczos-3 premultiplied + Anime4K refinement + AMD FSR-RCAS
+ * - `photo`: Bilateral denoise + Catmull-Rom Bicubic + Iterative Back-Projection + AMD FSR-RCAS
  * - `pixel`: EPX Scale2x (`2x` & iterated `4x`) and crisp integer nearest (`3x`)
+ * (`ai-anime` & `ai-photo` run asynchronously through `aiUpscaler.ts`, falling back to fast mode if invoked sync).
  */
 export function upscaleRgba(
   pixels: Uint8ClampedArray,
@@ -400,7 +719,8 @@ export function upscaleRgba(
   height: number,
   factor: UpscaleFactor,
   algorithm: UpscaleAlgorithm,
-  sharpen = 0.3,
+  sharpen = 0.55,
+  denoise = 0.25,
 ): UpscaleResult {
   const w = Math.max(1, Math.round(width))
   const h = Math.max(1, Math.round(height))
@@ -421,20 +741,29 @@ export function upscaleRgba(
   }
 
   const clampSharpen = Math.min(1, Math.max(0, sharpen))
-  if (algorithm === 'illustration') {
-    const resampled = resampleSeparable(pixels, w, h, outW, outH, 3, lanczos3Weight)
-    return {
-      width: outW,
-      height: outH,
-      pixels: applyClampedUnsharp(resampled, outW, outH, clampSharpen),
+  const clampDenoise = Math.min(1, Math.max(0, denoise))
+  const cleanSrc = clampDenoise > 0.02 ? bilateralDenoiseRgba(pixels, w, h, clampDenoise) : pixels
+
+  if (algorithm === 'illustration' || algorithm === 'ai-anime') {
+    let out = resampleSeparable(cleanSrc, w, h, outW, outH, 3, lanczos3Weight)
+    if (clampSharpen > 0.02) {
+      out = applyAnime4kRefine(out, outW, outH, clampSharpen, factor)
+      if (factor >= 3) {
+        out = applyFsrRcas(out, outW, outH, clampSharpen * 0.75, 2)
+      }
+      out = applyFsrRcas(out, outW, outH, clampSharpen, 1)
     }
+    return { width: outW, height: outH, pixels: out }
   }
 
-  // algorithm === 'photo'
-  const resampled = resampleSeparable(pixels, w, h, outW, outH, 2, catmullRomWeight)
-  return {
-    width: outW,
-    height: outH,
-    pixels: applyClampedUnsharp(resampled, outW, outH, clampSharpen * 0.7),
+  // 'photo' | 'ai-photo'
+  let out = resampleSeparable(cleanSrc, w, h, outW, outH, 2, catmullRomWeight)
+  out = applyIterativeBackProjection(cleanSrc, w, h, out, outW, outH, 2)
+  if (clampSharpen > 0.02) {
+    if (factor >= 3) {
+      out = applyFsrRcas(out, outW, outH, clampSharpen * 0.65, 2)
+    }
+    out = applyFsrRcas(out, outW, outH, clampSharpen * 0.85, 1)
   }
+  return { width: outW, height: outH, pixels: out }
 }
