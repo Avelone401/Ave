@@ -5,6 +5,8 @@ export interface Layer {
   name: string
   visible: boolean
   locked: boolean
+  alphaLock?: boolean
+  clippingMask?: boolean
   opacity: number // 0..1
   blendMode: BlendMode
 }
@@ -18,6 +20,8 @@ export function createDefaultLayer(index = 1): Layer {
     name: `Katman ${index}`,
     visible: true,
     locked: false,
+    alphaLock: false,
+    clippingMask: false,
     opacity: 1,
     blendMode: 'normal',
   }

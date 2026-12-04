@@ -5,10 +5,73 @@ import type {
   SelectionMask,
   SelectionPoint,
   SelectionTransform,
+  Stroke,
 } from '@/domain'
 import { renderStroke } from './renderStroke'
 
 const maskCanvasCache = new WeakMap<Uint8Array, HTMLCanvasElement>()
+let alphaLockScratchCanvas: HTMLCanvasElement | null = null
+
+function getAlphaLockScratchCanvas(width: number, height: number): HTMLCanvasElement {
+  if (!alphaLockScratchCanvas) {
+    alphaLockScratchCanvas = document.createElement('canvas')
+  }
+  if (alphaLockScratchCanvas.width < width) alphaLockScratchCanvas.width = width
+  if (alphaLockScratchCanvas.height < height) alphaLockScratchCanvas.height = height
+  return alphaLockScratchCanvas
+}
+
+/**
+ * Renders a brush stroke while preserving the layer's existing alpha silhouette
+ * (`Alpha Lock`). Erasers are ignored while Alpha Lock is active.
+ */
+export function renderStrokeWithAlphaLock(
+  ctx: CanvasRenderingContext2D,
+  stroke: Stroke,
+) {
+  if (stroke.tool === 'eraser' || stroke.points.length === 0) return
+
+  const pxW = ctx.canvas.width
+  const pxH = ctx.canvas.height
+  if (pxW <= 0 || pxH <= 0) return
+
+  if (stroke.brush.pigmentMix) {
+    const preImg = ctx.getImageData(0, 0, pxW, pxH)
+    const preData = preImg.data
+    renderStroke(ctx, stroke)
+    const postImg = ctx.getImageData(0, 0, pxW, pxH)
+    const postData = postImg.data
+    for (let i = 3; i < postData.length; i += 4) {
+      const preA = preData[i]
+      postData[i] = preA
+      if (preA === 0) {
+        postData[i - 3] = 0
+        postData[i - 2] = 0
+        postData[i - 1] = 0
+      }
+    }
+    ctx.putImageData(postImg, 0, 0)
+    return
+  }
+
+  const dpr = ctx.getTransform().a || 1
+  const scratch = getAlphaLockScratchCanvas(pxW, pxH)
+  const sCtx = scratch.getContext('2d')
+  if (!sCtx) return
+
+  sCtx.save()
+  sCtx.setTransform(1, 0, 0, 1, 0, 0)
+  sCtx.clearRect(0, 0, pxW, pxH)
+  sCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  renderStroke(sCtx, stroke)
+  sCtx.restore()
+
+  ctx.save()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.drawImage(scratch, 0, 0, pxW, pxH, 0, 0, pxW, pxH)
+  ctx.restore()
+}
 
 function getMaskCanvas(mask: SelectionMask): HTMLCanvasElement {
   const cached = maskCanvasCache.get(mask.data)
@@ -138,7 +201,13 @@ export function renderLayerOp(
 ) {
   switch (op.kind) {
     case 'stroke':
-      if (op.layerId === layerId) renderStroke(ctx, op)
+      if (op.layerId === layerId) {
+        if (op.alphaLocked) {
+          renderStrokeWithAlphaLock(ctx, op)
+        } else {
+          renderStroke(ctx, op)
+        }
+      }
       return
 
     case 'clear-polygon':
@@ -149,7 +218,14 @@ export function renderLayerOp(
 
     case 'stamp-cutout':
       if (op.layerId === layerId) {
-        drawCutoutTransformed(ctx, stampCache, op, op.x, op.y, op.transform)
+        if (op.alphaLocked) {
+          ctx.save()
+          ctx.globalCompositeOperation = 'source-atop'
+          drawCutoutTransformed(ctx, stampCache, op, op.x, op.y, op.transform)
+          ctx.restore()
+        } else {
+          drawCutoutTransformed(ctx, stampCache, op, op.x, op.y, op.transform)
+        }
       }
       return
 

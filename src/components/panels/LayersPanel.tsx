@@ -79,6 +79,7 @@ function TrashIcon() {
 export function LayersPanel({ containerRef }: LayersPanelProps) {
   const layers = useDrawingStore((state) => state.layers)
   const activeLayerId = useDrawingStore((state) => state.activeLayerId)
+  const isolatedLayerId = useDrawingStore((state) => state.isolatedLayerId)
   const layerThumbnails = useDrawingStore((state) => state.layerThumbnails)
   const panelHeight = useWorkspaceStore((state) => state.panels.layers.height)
   const setActiveLayer = useDrawingStore((state) => state.setActiveLayer)
@@ -87,6 +88,9 @@ export function LayersPanel({ containerRef }: LayersPanelProps) {
   const renameLayer = useDrawingStore((state) => state.renameLayer)
   const toggleLayerVisibility = useDrawingStore((state) => state.toggleLayerVisibility)
   const toggleLayerLock = useDrawingStore((state) => state.toggleLayerLock)
+  const toggleLayerAlphaLock = useDrawingStore((state) => state.toggleLayerAlphaLock)
+  const toggleLayerClippingMask = useDrawingStore((state) => state.toggleLayerClippingMask)
+  const toggleIsolateLayer = useDrawingStore((state) => state.toggleIsolateLayer)
   const setLayerOpacity = useDrawingStore((state) => state.setLayerOpacity)
   const setLayerBlendMode = useDrawingStore((state) => state.setLayerBlendMode)
   const reorderLayer = useDrawingStore((state) => state.reorderLayer)
@@ -97,6 +101,8 @@ export function LayersPanel({ containerRef }: LayersPanelProps) {
   const [dropIndex, setDropIndex] = useState<number | null>(null)
 
   const activeLayer = layers.find((layer) => layer.id === activeLayerId) ?? layers[0]
+  const activeLayerIndex = layers.findIndex((layer) => layer.id === activeLayer?.id)
+  const activeCanClip = activeLayerIndex > 0
   const activeOpacityPercent = activeLayer ? Math.round(activeLayer.opacity * 100) : 100
 
   // Display top-most layer first while keeping bottom -> top array order in the store.
@@ -176,6 +182,43 @@ export function LayersPanel({ containerRef }: LayersPanelProps) {
                 }
               />
             </div>
+
+            <div className={styles.layerToggleRow} role="group" aria-label="Katman özellikleri">
+              <button
+                type="button"
+                className={`${styles.layerModeButton} ${
+                  activeLayer.alphaLock ? styles.selected : ''
+                }`}
+                aria-pressed={Boolean(activeLayer.alphaLock)}
+                title="Alfa Kilidi (mevcut piksellerin saydamlığını koru)"
+                onClick={() => toggleLayerAlphaLock(activeLayer.id)}
+              >
+                Alfa Kilidi
+              </button>
+              <button
+                type="button"
+                className={`${styles.layerModeButton} ${
+                  activeLayer.clippingMask ? styles.selected : ''
+                }`}
+                disabled={!activeCanClip}
+                aria-pressed={Boolean(activeLayer.clippingMask)}
+                title="Altındaki katmana kırpma maskesi uygula"
+                onClick={() => toggleLayerClippingMask(activeLayer.id)}
+              >
+                Kırpma
+              </button>
+              <button
+                type="button"
+                className={`${styles.layerModeButton} ${
+                  isolatedLayerId === activeLayer.id ? styles.selected : ''
+                }`}
+                aria-pressed={isolatedLayerId === activeLayer.id}
+                title="Katmanı tek başına ayrı sekmede düzenle (Alt+Önizleme Tık)"
+                onClick={() => toggleIsolateLayer(activeLayer.id)}
+              >
+                İzole Et
+              </button>
+            </div>
           </div>
         )}
 
@@ -187,6 +230,7 @@ export function LayersPanel({ containerRef }: LayersPanelProps) {
           {displayLayers.map((layer, displayIdx) => {
             const storeIndex = layers.length - 1 - displayIdx
             const isSelected = layer.id === activeLayerId
+            const isIsolated = layer.id === isolatedLayerId
             const isEditing = editingId === layer.id
             const isDropTarget = dropIndex === storeIndex && dragIndex !== storeIndex
             const thumbSrc = layerThumbnails[layer.id] || ''
@@ -199,6 +243,7 @@ export function LayersPanel({ containerRef }: LayersPanelProps) {
                 className={[
                   styles.layerRow,
                   isSelected ? styles.selected : '',
+                  layer.clippingMask ? styles.clippedRow : '',
                   isDropTarget ? styles.dropTarget : '',
                 ]
                   .filter(Boolean)
@@ -225,6 +270,12 @@ export function LayersPanel({ containerRef }: LayersPanelProps) {
                   setDropIndex(null)
                 }}
               >
+                {layer.alphaLock && (
+                  <span className={styles.alphaBadge} title="Alfa Kilidi açık" aria-label="Alfa Kilidi">
+                    α
+                  </span>
+                )}
+
                 <button
                   type="button"
                   className={styles.rowIconButton}
@@ -238,7 +289,22 @@ export function LayersPanel({ containerRef }: LayersPanelProps) {
                   <EyeIcon visible={layer.visible} />
                 </button>
 
-                <div className={styles.layerThumb} aria-hidden="true">
+                {layer.clippingMask && (
+                  <span className={styles.clipArrow} title="Kırpma maskesi" aria-hidden="true">
+                    ↳
+                  </span>
+                )}
+
+                <div
+                  className={`${styles.layerThumb} ${isIsolated ? styles.isolatedThumb : ''}`}
+                  title="İzole etmek için Alt+Tık"
+                  onClick={(event) => {
+                    if (event.altKey) {
+                      event.stopPropagation()
+                      toggleIsolateLayer(layer.id)
+                    }
+                  }}
+                >
                   {thumbSrc && (
                     <img
                       src={thumbSrc}
@@ -277,6 +343,12 @@ export function LayersPanel({ containerRef }: LayersPanelProps) {
                     title="Adını değiştirmek için çift tıklayın"
                   >
                     {layer.name}
+                  </span>
+                )}
+
+                {layer.alphaLock && (
+                  <span className={styles.alphaBadge} title="Alfa Kilidi açık" aria-label="Alfa Kilidi">
+                    α
                   </span>
                 )}
 

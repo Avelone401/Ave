@@ -40,6 +40,8 @@ import {
   type WandColorMode,
 } from '@/domain'
 
+export type IsolationBackdrop = 'checker' | 'white' | 'dark'
+
 const MAX_OPS = 100
 const MIN_SCALE = 0.1
 const MAX_SCALE = 8
@@ -124,6 +126,8 @@ type DrawingState = {
   originalColor: HsvColor
   layers: Layer[]
   activeLayerId: string
+  isolatedLayerId: string | null
+  isolationBackdrop: IsolationBackdrop
   nextLayerNumber: number
   selection: SelectionState | null
   clipboard: CutoutPayload | null
@@ -185,6 +189,11 @@ type DrawingActions = {
   renameLayer: (id: string, name: string) => void
   toggleLayerVisibility: (id: string) => void
   toggleLayerLock: (id: string) => void
+  toggleLayerAlphaLock: (id: string) => void
+  toggleLayerClippingMask: (id: string) => void
+  toggleIsolateLayer: (id: string) => void
+  exitLayerIsolation: () => void
+  setIsolationBackdrop: (backdrop: IsolationBackdrop) => void
   setLayerOpacity: (id: string, opacity: number) => void
   setLayerBlendMode: (id: string, blendMode: BlendMode) => void
   reorderLayer: (fromIndex: number, toIndex: number) => void
@@ -227,6 +236,8 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
   originalColor: { ...DEFAULT_HSV_COLOR },
   layers: [INITIAL_LAYER],
   activeLayerId: INITIAL_LAYER.id,
+  isolatedLayerId: null,
+  isolationBackdrop: 'checker',
   nextLayerNumber: 2,
   selection: null,
   clipboard: null,
@@ -404,7 +415,10 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
   setActiveLayer: (id) =>
     set((state) => {
       if (!state.layers.some((layer) => layer.id === id)) return state
-      return { activeLayerId: id }
+      return {
+        activeLayerId: id,
+        isolatedLayerId: state.isolatedLayerId !== null ? id : null,
+      }
     }),
 
   addLayer: () => {
@@ -432,7 +446,9 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
       if (state.layers.length <= 1) return state
       const index = state.layers.findIndex((l) => l.id === id)
       if (index === -1) return state
-      const layers = state.layers.filter((l) => l.id !== id)
+      const layers = state.layers
+        .filter((l) => l.id !== id)
+        .map((l, idx) => (idx === 0 && l.clippingMask ? { ...l, clippingMask: false } : l))
       const activeLayerId =
         state.activeLayerId === id
           ? layers[Math.min(index, layers.length - 1)].id
@@ -440,6 +456,7 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
       return {
         layers,
         activeLayerId,
+        isolatedLayerId: state.isolatedLayerId === id ? null : state.isolatedLayerId,
         selection: state.selection?.layerId === id ? null : state.selection,
         ops: state.ops.filter((op) => !opBelongsOnlyToLayer(op, id)),
         redoStack: state.redoStack.filter((op) => !opBelongsOnlyToLayer(op, id)),
@@ -480,6 +497,44 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
       contentRevision: state.contentRevision + 1,
     })),
 
+  toggleLayerAlphaLock: (id) =>
+    set((state) => ({
+      layers: state.layers.map((layer) =>
+        layer.id === id ? { ...layer, alphaLock: !layer.alphaLock } : layer,
+      ),
+      isDirty: true,
+      contentRevision: state.contentRevision + 1,
+    })),
+
+  toggleLayerClippingMask: (id) =>
+    set((state) => {
+      const idx = state.layers.findIndex((layer) => layer.id === id)
+      if (idx <= 0) return state
+      return {
+        layers: state.layers.map((layer) =>
+          layer.id === id ? { ...layer, clippingMask: !layer.clippingMask } : layer,
+        ),
+        isDirty: true,
+        contentRevision: state.contentRevision + 1,
+      }
+    }),
+
+  toggleIsolateLayer: (id) =>
+    set((state) => {
+      if (!state.layers.some((layer) => layer.id === id)) return state
+      if (state.isolatedLayerId === id) {
+        return { isolatedLayerId: null }
+      }
+      return {
+        isolatedLayerId: id,
+        activeLayerId: id,
+      }
+    }),
+
+  exitLayerIsolation: () => set({ isolatedLayerId: null }),
+
+  setIsolationBackdrop: (isolationBackdrop) => set({ isolationBackdrop }),
+
   setLayerOpacity: (id, opacity) =>
     set((state) => {
       if (!Number.isFinite(opacity)) return state
@@ -513,7 +568,9 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
       const [moved] = layers.splice(fromIndex, 1)
       layers.splice(toIndex, 0, moved)
       return {
-        layers,
+        layers: layers.map((l, idx) =>
+          idx === 0 && l.clippingMask ? { ...l, clippingMask: false } : l,
+        ),
         isDirty: true,
         contentRevision: state.contentRevision + 1,
       }
@@ -529,7 +586,9 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
       const [moved] = layers.splice(index, 1)
       layers.splice(target, 0, moved)
       return {
-        layers,
+        layers: layers.map((l, idx) =>
+          idx === 0 && l.clippingMask ? { ...l, clippingMask: false } : l,
+        ),
         isDirty: true,
         contentRevision: state.contentRevision + 1,
       }
@@ -670,6 +729,7 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
         documentDpi: payload.dpi,
         layers,
         activeLayerId,
+        isolatedLayerId: null,
         nextLayerNumber: computeNextLayerNumber(layers),
         loadedLayerBitmaps: payload.layerBitmaps,
         filePath: payload.filePath,
@@ -716,6 +776,7 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
         tool: 'brush',
         layers: [freshLayer],
         activeLayerId: freshLayer.id,
+        isolatedLayerId: null,
         nextLayerNumber: 2,
         selection: null,
         documentWidth: nextW,

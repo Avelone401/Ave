@@ -10,6 +10,7 @@ import {
 import { findEffectById, type EffectBankId, type LastAppliedEffect } from '@/domain'
 import { useHomeStore, useWorkspaceStore } from '@/state'
 import { EffectsStudioModal } from '../effects/EffectsStudioModal'
+import { LayerIsolationBar } from './LayerIsolationBar'
 import { BrushPanel } from '../panels/BrushPanel'
 import { ColorPickerPanel } from '../panels/ColorPickerPanel'
 import { FocusModeRestoreButton } from '../panels/FocusModeRestoreButton'
@@ -87,6 +88,8 @@ export function DrawingView() {
   const menuActions = useMemo<DrawingMenuActions>(
     () => ({
       ...docActions,
+      onExportSvgDocument: () => canvasRef.current?.exportSvg('document'),
+      onExportSvgLayer: () => canvasRef.current?.exportSvg('layer'),
       onZoomIn: () => canvasRef.current?.zoomIn(),
       onZoomOut: () => canvasRef.current?.zoomOut(),
       onResetZoom: () => canvasRef.current?.resetZoom(),
@@ -141,6 +144,7 @@ export function DrawingView() {
   return (
     <div className={styles.shell}>
       {!focusMode && <TitleBar menuActions={menuActions} />}
+      <LayerIsolationBar />
 
       <div ref={workspaceRef} className={styles.workspace}>
         <CanvasSurface ref={canvasRef} className={styles.canvasArea} />

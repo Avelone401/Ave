@@ -88,6 +88,29 @@ export async function saveJpeg(
   return finalPath
 }
 
+/** Exports vector SVG markup via browser download or native Tauri save dialog. */
+export async function saveSvg(
+  svgText: string,
+  suggestedName = 'cizim.svg',
+): Promise<string | null> {
+  const resolvedName = ensureExtension(suggestedName, 'svg')
+  const bytes = new TextEncoder().encode(svgText)
+  if (!isTauriRuntime()) {
+    triggerBrowserDownload(bytes, 'image/svg+xml', resolvedName)
+    return null
+  }
+
+  const path = await save({
+    defaultPath: resolvedName,
+    filters: [{ name: 'SVG Vektör', extensions: ['svg'] }],
+  })
+
+  if (!path) return null
+  const finalPath = ensureExtension(path, 'svg')
+  await writeFile(finalPath, bytes)
+  return finalPath
+}
+
 /** Opens the native save dialog and writes an `.ora` OpenRaster archive. */
 export async function saveOraAs(
   bytes: Uint8Array,

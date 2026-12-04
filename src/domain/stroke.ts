@@ -40,6 +40,7 @@ export interface Stroke {
   tool: 'brush' | 'eraser'
   brush: BrushConfig
   points: StrokePoint[]
+  alphaLocked?: boolean
 }
 
 export type StrokeOp = Stroke & { kind: 'stroke' }
@@ -63,6 +64,7 @@ export type StampCutoutOp = {
   x: number // center x in canvas space
   y: number // center y in canvas space
   transform: SelectionTransform
+  alphaLocked?: boolean
 }
 
 export type TransformSelectionOp = {

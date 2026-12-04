@@ -47,6 +47,8 @@ type AveOraLayerMeta = {
   id: string
   src: string
   locked?: boolean
+  alphaLock?: boolean
+  clippingMask?: boolean
 }
 
 type AveOraMeta = {
@@ -313,6 +315,8 @@ export function encodeOra(doc: OraDocumentInput): Uint8Array {
       id: layer.id,
       src,
       locked: layer.locked,
+      alphaLock: Boolean(layer.alphaLock),
+      clippingMask: Boolean(layer.clippingMask),
     })),
   }
 
@@ -386,6 +390,8 @@ export async function decodeOra(
         name: stackLayer.name,
         visible: stackLayer.visible,
         locked: stackLayer.locked || Boolean(metaMatch?.locked),
+        alphaLock: Boolean(metaMatch?.alphaLock),
+        clippingMask: i > 0 && Boolean(metaMatch?.clippingMask),
         opacity: stackLayer.opacity,
         blendMode: stackLayer.blendMode,
       },

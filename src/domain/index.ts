@@ -144,6 +144,8 @@ export {
   extractDocumentNameFromPath,
   computeNextLayerNumber,
 } from './document'
+export type { SvgTraceOptions } from './svgTracer'
+export { traceRgbaToSvg } from './svgTracer'
 export type { ZipEntryInput, InflateRawFn } from './zip'
 export { crc32, createZip, readZip } from './zip'
 export type {

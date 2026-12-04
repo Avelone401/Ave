@@ -27,6 +27,7 @@ import {
   removeBackgroundBorderSeeds,
   runLocalEffect,
   simplifyPolygon,
+  traceRgbaToSvg,
   type BrushKind,
   type CanvasOp,
   type CutoutPayload,
@@ -40,7 +41,7 @@ import {
   type StrokePoint,
   type ViewTransform,
 } from '@/domain'
-import { clearAutosaveDraft, saveJpeg, savePng } from '@/platform/files'
+import { clearAutosaveDraft, saveJpeg, savePng, saveSvg } from '@/platform/files'
 import { useDrawingStore, useWorkspaceStore } from '@/state'
 import {
   canvasToImageBytes,
@@ -52,6 +53,7 @@ import {
   extractCutoutFromCanvas,
   renderCutoutPreview,
   renderLayerOp,
+  renderStrokeWithAlphaLock,
 } from './renderOp'
 import { renderStroke } from './renderStroke'
 import styles from './CanvasSurface.module.css'
@@ -136,6 +138,7 @@ export type CapturedEffectTarget = {
 export type CanvasSurfaceHandle = {
   exportPng: () => void
   exportJpeg: () => void
+  exportSvg: (scope: 'document' | 'layer') => void
   importImageFile: (name: string, bytes: Uint8Array) => Promise<void>
   serializeOra: () => Promise<Uint8Array>
   hasPendingTransform: () => boolean
@@ -188,6 +191,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     const viewportRef = useRef<HTMLDivElement>(null)
     const committedCanvasRef = useRef<HTMLCanvasElement>(null)
     const previewLayerCanvasRef = useRef<HTMLCanvasElement | null>(null)
+    const clipScratchCanvasRef = useRef<HTMLCanvasElement | null>(null)
     const baseCanvasesRef = useRef<Map<string, HTMLCanvasElement>>(new Map())
     const layerCanvasesRef = useRef<Map<string, HTMLCanvasElement>>(new Map())
     const stampCacheRef = useRef<Map<string, HTMLCanvasElement>>(new Map())
@@ -214,6 +218,8 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     const ops = useDrawingStore((state) => state.ops)
     const pendingBake = useDrawingStore((state) => state.pendingBake)
     const layers = useDrawingStore((state) => state.layers)
+    const isolatedLayerId = useDrawingStore((state) => state.isolatedLayerId)
+    const isolationBackdrop = useDrawingStore((state) => state.isolationBackdrop)
     const selection = useDrawingStore((state) => state.selection)
     const view = useDrawingStore((state) => state.view)
     const tool = useDrawingStore((state) => state.tool)
@@ -253,34 +259,123 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       return canvas
     }
 
-    function compositeAllLayers(activePreview?: {
-      layerId: string
-      canvas: HTMLCanvasElement
-    }) {
+    function compositeLayersIntoContext(
+      targetCtx: CanvasRenderingContext2D,
+      w: number,
+      h: number,
+      activePreview?: { layerId: string; canvas: HTMLCanvasElement },
+      ignoreIsolation = false,
+    ) {
+      const state = useDrawingStore.getState()
+      targetCtx.clearRect(0, 0, w, h)
+
+      const resolveSource = (lid: string) =>
+        activePreview && activePreview.layerId === lid
+          ? activePreview.canvas
+          : layerCanvasesRef.current.get(lid)
+
+      if (!ignoreIsolation && state.isolatedLayerId) {
+        const isoLayer = state.layers.find((l) => l.id === state.isolatedLayerId)
+        if (!isoLayer || isoLayer.opacity <= 0) return
+        const source = resolveSource(isoLayer.id)
+        if (!source) return
+        targetCtx.save()
+        targetCtx.globalAlpha = isoLayer.opacity
+        targetCtx.globalCompositeOperation = 'source-over'
+        targetCtx.drawImage(source, 0, 0, w, h)
+        targetCtx.restore()
+        return
+      }
+
+      const clipScratch = clipScratchCanvasRef.current
+      const clipCtx = clipScratch?.getContext('2d') ?? null
+
+      let i = 0
+      while (i < state.layers.length) {
+        const base = state.layers[i]
+        let groupEnd = i + 1
+        while (groupEnd < state.layers.length && state.layers[groupEnd].clippingMask) {
+          groupEnd++
+        }
+
+        const baseSource = resolveSource(base.id)
+        const baseRendered = base.visible && base.opacity > 0 && Boolean(baseSource)
+        if (baseRendered && baseSource) {
+          targetCtx.save()
+          targetCtx.globalAlpha = base.opacity
+          targetCtx.globalCompositeOperation =
+            base.blendMode === 'multiply' ? 'multiply' : 'source-over'
+          targetCtx.drawImage(baseSource, 0, 0, w, h)
+          targetCtx.restore()
+
+          for (let j = i + 1; j < groupEnd; j++) {
+            const child = state.layers[j]
+            if (!child.visible || child.opacity <= 0) continue
+            const childSource = resolveSource(child.id)
+            if (!childSource) continue
+
+            if (clipScratch && clipCtx) {
+              clipCtx.save()
+              clipCtx.globalCompositeOperation = 'source-over'
+              clipCtx.globalAlpha = 1
+              clipCtx.clearRect(0, 0, w, h)
+              clipCtx.drawImage(childSource, 0, 0, w, h)
+              clipCtx.globalCompositeOperation = 'destination-in'
+              clipCtx.drawImage(baseSource, 0, 0, w, h)
+              clipCtx.restore()
+
+              targetCtx.save()
+              targetCtx.globalAlpha = child.opacity * base.opacity
+              targetCtx.globalCompositeOperation =
+                child.blendMode === 'multiply' ? 'multiply' : 'source-over'
+              targetCtx.drawImage(clipScratch, 0, 0, w, h)
+              targetCtx.restore()
+            } else {
+              targetCtx.save()
+              targetCtx.globalAlpha = child.opacity * base.opacity
+              targetCtx.globalCompositeOperation =
+                child.blendMode === 'multiply' ? 'multiply' : 'source-over'
+              targetCtx.drawImage(childSource, 0, 0, w, h)
+              targetCtx.restore()
+            }
+          }
+        }
+
+        i = groupEnd
+      }
+    }
+
+    function compositeAllLayers(
+      activePreview?: { layerId: string; canvas: HTMLCanvasElement },
+      ignoreIsolation = false,
+    ) {
       const committedCtx = committedCanvasRef.current?.getContext('2d')
       if (!committedCtx) return
-
       const state = useDrawingStore.getState()
-      const w = state.documentWidth
-      const h = state.documentHeight
+      compositeLayersIntoContext(
+        committedCtx,
+        state.documentWidth,
+        state.documentHeight,
+        activePreview,
+        ignoreIsolation,
+      )
+    }
 
-      committedCtx.clearRect(0, 0, w, h)
-
-      for (const layer of state.layers) {
-        if (!layer.visible || layer.opacity <= 0) continue
-        const source =
-          activePreview && activePreview.layerId === layer.id
-            ? activePreview.canvas
-            : layerCanvasesRef.current.get(layer.id)
-        if (!source) continue
-
-        committedCtx.save()
-        committedCtx.globalAlpha = layer.opacity
-        committedCtx.globalCompositeOperation =
-          layer.blendMode === 'multiply' ? 'multiply' : 'source-over'
-        committedCtx.drawImage(source, 0, 0, w, h)
-        committedCtx.restore()
+    function sampleCompositeTransparentPixels(w: number, h: number): Uint8ClampedArray {
+      const temp = document.createElement('canvas')
+      temp.width = w
+      temp.height = h
+      const ctx = temp.getContext('2d')
+      if (!ctx) {
+        temp.width = 0
+        temp.height = 0
+        return new Uint8ClampedArray(w * h * 4)
       }
+      compositeLayersIntoContext(ctx, w, h, undefined, true)
+      const data = new Uint8ClampedArray(ctx.getImageData(0, 0, w, h).data)
+      temp.width = 0
+      temp.height = 0
+      return data
     }
 
     function ensureFloatingCutout(sel: SelectionState): CutoutPayload {
@@ -740,6 +835,11 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           previewLayerCanvasRef.current.height = 0
           previewLayerCanvasRef.current = null
         }
+        if (clipScratchCanvasRef.current) {
+          clipScratchCanvasRef.current.width = 0
+          clipScratchCanvasRef.current.height = 0
+          clipScratchCanvasRef.current = null
+        }
       }
     }, [])
 
@@ -756,6 +856,15 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           preview.height = 0
         }
         previewLayerCanvasRef.current = createOffscreenCanvas(docWidth, docHeight, dpr)
+      }
+
+      const clipScratch = clipScratchCanvasRef.current
+      if (!clipScratch || clipScratch.width !== targetW || clipScratch.height !== targetH) {
+        if (clipScratch) {
+          clipScratch.width = 0
+          clipScratch.height = 0
+        }
+        clipScratchCanvasRef.current = createOffscreenCanvas(docWidth, docHeight, dpr)
       }
 
       const committed = committedCanvasRef.current
@@ -798,6 +907,11 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       }
       rebuildLayerBuffersAndComposite()
     }, [ops, pendingBake, layers, docWidth, docHeight])
+
+    // Re-composite immediately when toggling layer isolation mode.
+    useEffect(() => {
+      compositeAllLayers()
+    }, [isolatedLayerId])
 
     // Hydrate loaded bitmap layers (from `.ora` or image import) into base canvases.
     useEffect(() => {
@@ -949,7 +1063,11 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       if (layerCanvas) {
         previewCtx.drawImage(layerCanvas, 0, 0, w, h)
       }
-      renderStroke(previewCtx, stroke)
+      if (stroke.alphaLocked) {
+        renderStrokeWithAlphaLock(previewCtx, stroke)
+      } else {
+        renderStroke(previewCtx, stroke)
+      }
       compositeAllLayers({ layerId: stroke.layerId, canvas: preview })
     }
 
@@ -1057,7 +1175,10 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       }
 
       const activeLayer = store.layers.find((layer) => layer.id === store.activeLayerId)
-      if (!activeLayer || !activeLayer.visible || activeLayer.locked) return
+      const editableWhenIsolated = Boolean(activeLayer && store.isolatedLayerId === activeLayer.id)
+      if (!activeLayer || (!activeLayer.visible && !editableWhenIsolated) || activeLayer.locked) {
+        return
+      }
 
       const activeSel = store.selection
       const effectiveCombineMode: SelectionCombineMode = event.shiftKey
@@ -1171,6 +1292,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           x: region.x + region.width / 2,
           y: region.y + region.height / 2,
           transform: { ...DEFAULT_SELECTION_TRANSFORM },
+          alphaLocked: Boolean(activeLayer.alphaLock),
         })
         return
       }
@@ -1252,6 +1374,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         tool: store.tool,
         brush,
         points: [point],
+        alphaLocked: Boolean(activeLayer.alphaLock),
       }
       redrawActiveStroke()
     }
@@ -1704,20 +1827,44 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         exportPng: () => {
           const committed = committedCanvasRef.current
           if (!committed) return
-          const { documentWidth: w, documentHeight: h, documentName } =
+          const { documentWidth: w, documentHeight: h, documentName, isolatedLayerId: iso } =
             useDrawingStore.getState()
-          void canvasToImageBytes(committed, w, h, 'image/png', '#ffffff').then(
-            (bytes) => savePng(bytes, `${documentName}.png`),
-          )
+          if (iso) compositeAllLayers(undefined, true)
+          void canvasToImageBytes(committed, w, h, 'image/png', '#ffffff')
+            .then((bytes) => savePng(bytes, `${documentName}.png`))
+            .finally(() => {
+              if (iso) compositeAllLayers()
+            })
         },
         exportJpeg: () => {
           const committed = committedCanvasRef.current
           if (!committed) return
-          const { documentWidth: w, documentHeight: h, documentName } =
+          const { documentWidth: w, documentHeight: h, documentName, isolatedLayerId: iso } =
             useDrawingStore.getState()
-          void canvasToImageBytes(committed, w, h, 'image/jpeg', '#ffffff', 0.92).then(
-            (bytes) => saveJpeg(bytes, `${documentName}.jpg`),
-          )
+          if (iso) compositeAllLayers(undefined, true)
+          void canvasToImageBytes(committed, w, h, 'image/jpeg', '#ffffff', 0.92)
+            .then((bytes) => saveJpeg(bytes, `${documentName}.jpg`))
+            .finally(() => {
+              if (iso) compositeAllLayers()
+            })
+        },
+        exportSvg: (scope) => {
+          commitPendingSelectionTransform()
+          rebuildLayerBuffersAndComposite()
+          const state = useDrawingStore.getState()
+          const w = state.documentWidth
+          const h = state.documentHeight
+          if (scope === 'layer') {
+            const active = state.layers.find((l) => l.id === state.activeLayerId)
+            if (!active) return
+            const pixels = sampleLogicalPixels(false, active.id, w, h)
+            const svg = traceRgbaToSvg(pixels, w, h)
+            void saveSvg(svg, `${active.name}.svg`)
+            return
+          }
+          const pixels = sampleCompositeTransparentPixels(w, h)
+          const svg = traceRgbaToSvg(pixels, w, h)
+          void saveSvg(svg, `${state.documentName}.svg`)
         },
         importImageFile: (name, bytes) => importImageAsNewLayer(name, bytes),
         serializeOra: async () => {
@@ -1730,16 +1877,22 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           }
           rebuildLayerBuffersAndComposite()
           const state = useDrawingStore.getState()
-          return encodeOraFromLayerCanvases({
-            width: state.documentWidth,
-            height: state.documentHeight,
-            dpi: state.documentDpi,
-            layers: state.layers,
-            layerCanvases: layerCanvasesRef.current,
-            compositeCanvas: committed,
-            activeLayerId: state.activeLayerId,
-            activeBrushId: state.activeBrushId,
-          })
+          const wasIsolated = Boolean(state.isolatedLayerId)
+          if (wasIsolated) compositeAllLayers(undefined, true)
+          try {
+            return await encodeOraFromLayerCanvases({
+              width: state.documentWidth,
+              height: state.documentHeight,
+              dpi: state.documentDpi,
+              layers: state.layers,
+              layerCanvases: layerCanvasesRef.current,
+              compositeCanvas: committed,
+              activeLayerId: state.activeLayerId,
+              activeBrushId: state.activeBrushId,
+            })
+          } finally {
+            if (wasIsolated) compositeAllLayers()
+          }
         },
         hasPendingTransform: () => {
           const sel = useDrawingStore.getState().selection
@@ -1748,8 +1901,10 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         captureThumbnailDataUrl: (maxSize = 160) => {
           const committed = committedCanvasRef.current
           if (!committed) return null
-          const { documentWidth: w, documentHeight: h } = useDrawingStore.getState()
+          const { documentWidth: w, documentHeight: h, isolatedLayerId: iso } =
+            useDrawingStore.getState()
           if (w <= 0 || h <= 0) return null
+          if (iso) compositeAllLayers(undefined, true)
           const scale = Math.min(maxSize / w, maxSize / h, 1)
           const tw = Math.max(1, Math.round(w * scale))
           const th = Math.max(1, Math.round(h * scale))
@@ -1768,6 +1923,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           }
           temp.width = 0
           temp.height = 0
+          if (iso) compositeAllLayers()
           return dataUrl
         },
         captureEffectTarget: (layerId?: string) => {
@@ -2015,7 +2171,18 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         }}
       >
         <div
-          className={styles.stage}
+          className={[
+            styles.stage,
+            isolatedLayerId
+              ? isolationBackdrop === 'dark'
+                ? styles.stageDark
+                : isolationBackdrop === 'white'
+                  ? styles.stageWhite
+                  : styles.stageChecker
+              : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           style={{
             width: `${docWidth}px`,
             height: `${docHeight}px`,

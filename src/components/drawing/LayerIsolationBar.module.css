@@ -1,0 +1,136 @@
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ave-space-2);
+  height: 28px;
+  padding: 0 var(--ave-space-2);
+  background: var(--ave-surface);
+  border-bottom: 1px solid var(--ave-border);
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--ave-space-1);
+  min-width: 0;
+  height: 100%;
+}
+
+.docTab {
+  composes: focusRing from '../../styles/global.module.css';
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  max-width: 220px;
+  padding: 0 var(--ave-space-2);
+  border: 1px solid var(--ave-border-subtle);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  color: var(--ave-text-muted);
+  font-size: var(--ave-font-size-sm);
+  cursor: var(--ave-cursor-pointer);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.docTab:hover {
+  background: var(--ave-surface-overlay);
+  color: var(--ave-text);
+  border-color: var(--ave-border);
+}
+
+.activeTab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  max-width: 260px;
+  padding: 0 4px 0 6px;
+  border: 1px solid var(--ave-border-strong);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-sunken);
+  color: var(--ave-text);
+  font-size: var(--ave-font-size-sm);
+  font-weight: 500;
+}
+
+.isoBadge {
+  padding: 0 4px;
+  border: 1px solid var(--ave-border);
+  border-radius: 2px;
+  background: var(--ave-surface-overlay);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--ave-text);
+}
+
+.isoName {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.closeTabButton {
+  composes: focusRing from '../../styles/global.module.css';
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--ave-text-muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: var(--ave-cursor-pointer);
+}
+
+.closeTabButton:hover {
+  background: var(--ave-surface-overlay);
+  color: var(--ave-text);
+}
+
+.backdropGroup {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.backdropLabel {
+  margin-right: 2px;
+  font-size: var(--ave-font-size-sm);
+  color: var(--ave-text-muted);
+}
+
+.backdropButton {
+  composes: focusRing from '../../styles/global.module.css';
+  height: 20px;
+  padding: 0 var(--ave-space-2);
+  border: 1px solid var(--ave-border-subtle);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  font-size: var(--ave-font-size-sm);
+  color: var(--ave-text);
+  cursor: var(--ave-cursor-pointer);
+}
+
+.backdropButton:hover {
+  background: var(--ave-surface-overlay);
+  border-color: var(--ave-border);
+}
+
+.selected,
+.selected:hover {
+  background: var(--ave-surface-sunken);
+  border-color: var(--ave-border-strong);
+  font-weight: 500;
+}

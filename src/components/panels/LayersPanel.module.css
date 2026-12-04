@@ -101,8 +101,8 @@
   flex-direction: column;
   gap: 2px;
   flex: 1;
-  min-height: 76px;
-  max-height: 148px;
+  min-height: 64px;
+  max-height: 102px;
   overflow-y: auto;
   padding: 2px;
   border: 1px solid var(--ave-border-subtle);
@@ -141,6 +141,73 @@
 
 .dropTarget {
   border-top: 2px solid var(--ave-border-strong);
+}
+
+.clippedRow {
+  padding-left: 12px;
+}
+
+.clipArrow {
+  font-size: 11px;
+  color: var(--ave-text-muted);
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.layerToggleRow {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  margin-top: 2px;
+}
+
+.layerModeButton {
+  composes: focusRing from '../../styles/global.module.css';
+  height: 22px;
+  padding: 0 2px;
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  font-size: 10.5px;
+  color: var(--ave-text);
+  cursor: var(--ave-cursor-pointer);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.layerModeButton:hover:not(:disabled) {
+  background: var(--ave-surface-overlay);
+  border-color: var(--ave-border-strong);
+}
+
+.layerModeButton:disabled {
+  color: var(--ave-text-disabled);
+  cursor: var(--ave-cursor-default);
+}
+
+.layerModeButton.selected,
+.layerModeButton.selected:hover:not(:disabled) {
+  background: var(--ave-surface-sunken);
+  border-color: var(--ave-border-strong);
+  font-weight: 500;
+}
+
+.isolatedThumb {
+  border-width: 2px;
+  border-color: var(--ave-text);
+}
+
+.alphaBadge {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ave-text-muted);
+  padding: 0 3px;
+  border: 1px solid var(--ave-border);
+  border-radius: 2px;
+  background: var(--ave-surface);
+  line-height: 14px;
+  flex-shrink: 0;
 }
 
 .rowIconButton {

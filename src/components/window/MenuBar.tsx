@@ -12,6 +12,8 @@ export type DrawingMenuActions = {
   onSaveAs: () => void
   onExport: () => void
   onExportJpeg: () => void
+  onExportSvgDocument: () => void
+  onExportSvgLayer: () => void
   onZoomIn: () => void
   onZoomOut: () => void
   onResetZoom: () => void
@@ -79,10 +81,14 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
 
   const layers = useDrawingStore((state) => state.layers)
   const activeLayerId = useDrawingStore((state) => state.activeLayerId)
+  const isolatedLayerId = useDrawingStore((state) => state.isolatedLayerId)
   const addLayer = useDrawingStore((state) => state.addLayer)
   const deleteLayer = useDrawingStore((state) => state.deleteLayer)
   const toggleLayerVisibility = useDrawingStore((state) => state.toggleLayerVisibility)
   const toggleLayerLock = useDrawingStore((state) => state.toggleLayerLock)
+  const toggleLayerAlphaLock = useDrawingStore((state) => state.toggleLayerAlphaLock)
+  const toggleLayerClippingMask = useDrawingStore((state) => state.toggleLayerClippingMask)
+  const toggleIsolateLayer = useDrawingStore((state) => state.toggleIsolateLayer)
   const moveActiveLayer = useDrawingStore((state) => state.moveActiveLayer)
 
   const toolsMode = useWorkspaceStore((state) => state.panels.tools.mode)
@@ -95,6 +101,7 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
   const setFocusMode = useWorkspaceStore((state) => state.setFocusMode)
 
   const activeLayerIndex = layers.findIndex((l) => l.id === activeLayerId)
+  const activeLayer = activeLayerIndex >= 0 ? layers[activeLayerIndex] : undefined
   const canMoveUp = activeLayerIndex >= 0 && activeLayerIndex < layers.length - 1
   const canMoveDown = activeLayerIndex > 0
 
@@ -178,6 +185,11 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
           label: 'JPG Dışa Aktar...',
           shortcut: 'Ctrl+Shift+E',
           onSelect: actions.onExportJpeg,
+        },
+        {
+          type: 'item',
+          label: 'SVG Vektör Dışa Aktar...',
+          onSelect: actions.onExportSvgDocument,
         },
       ],
     },
@@ -349,6 +361,26 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
           label: 'Kilidi Değiştir',
           onSelect: () => toggleLayerLock(activeLayerId),
         },
+        {
+          type: 'item',
+          label: 'Alfa Kilidi',
+          checked: Boolean(activeLayer?.alphaLock),
+          onSelect: () => toggleLayerAlphaLock(activeLayerId),
+        },
+        {
+          type: 'item',
+          label: 'Kırpma Maskesi',
+          checked: Boolean(activeLayer?.clippingMask),
+          disabled: activeLayerIndex <= 0,
+          onSelect: () => toggleLayerClippingMask(activeLayerId),
+        },
+        {
+          type: 'item',
+          label: isolatedLayerId === activeLayerId ? 'İzolasyondan Çık' : 'Katmanı İzole Et',
+          checked: isolatedLayerId === activeLayerId,
+          shortcut: 'Alt+Tık',
+          onSelect: () => toggleIsolateLayer(activeLayerId),
+        },
         { type: 'divider' },
         {
           type: 'item',
@@ -372,6 +404,11 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
           type: 'item',
           label: 'Arka Planı Kaldır',
           onSelect: actions.onRemoveBackground,
+        },
+        {
+          type: 'item',
+          label: 'Katmanı SVG Olarak Dışa Aktar...',
+          onSelect: actions.onExportSvgLayer,
         },
       ],
     },
