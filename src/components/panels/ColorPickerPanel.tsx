@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import {
-  FIXED_PALETTE_HEX,
+  MAX_RECENT_COLORS,
   getTriangleVertices,
   hsvToHex,
   hsvToRgb,
@@ -191,10 +191,12 @@ function buildTriangleCanvas(hueDeg: number, pixelSize: number): HTMLCanvasEleme
 export function ColorPickerPanel({ containerRef }: ColorPickerPanelProps) {
   const currentColor = useDrawingStore((state) => state.currentColor)
   const originalColor = useDrawingStore((state) => state.originalColor)
+  const recentColors = useDrawingStore((state) => state.recentColors)
   const pickColor = useDrawingStore((state) => state.pickColor)
   const pickColorHex = useDrawingStore((state) => state.pickColorHex)
   const setCurrentColorChannel = useDrawingStore((state) => state.setCurrentColorChannel)
   const resetCurrentToOriginal = useDrawingStore((state) => state.resetCurrentToOriginal)
+  const recordRecentColor = useDrawingStore((state) => state.recordRecentColor)
   const panelMode = useWorkspaceStoreMode()
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -394,6 +396,11 @@ export function ColorPickerPanel({ containerRef }: ColorPickerPanelProps) {
     if (dragPointerIdRef.current !== event.pointerId) return
     dragPointerIdRef.current = null
     dragModeRef.current = null
+    recordRecentColor(hsvToHex(useDrawingStore.getState().currentColor))
+  }
+
+  function commitSliderColor() {
+    recordRecentColor(hsvToHex(useDrawingStore.getState().currentColor))
   }
 
   const compactSwatch = (
@@ -450,18 +457,39 @@ export function ColorPickerPanel({ containerRef }: ColorPickerPanelProps) {
           </div>
         </div>
 
-        <div className={styles.paletteRow} aria-label="Sabit palet">
-          {FIXED_PALETTE_HEX.map((hex) => (
-            <button
-              key={hex}
-              type="button"
-              className={styles.paletteSwatch}
-              style={{ backgroundColor: hex }}
-              onClick={() => pickColorHex(hex)}
-              aria-label={`Renk seç ${hex}`}
-              title={hex}
-            />
-          ))}
+        <div
+          className={styles.paletteRow}
+          role="group"
+          aria-label="Son kullanılan renkler"
+          title="Son kullanılan renkler"
+        >
+          {Array.from({ length: MAX_RECENT_COLORS }, (_, slotIdx) => {
+            const hex = recentColors[slotIdx]
+            if (!hex) {
+              return (
+                <div
+                  key={`empty-${slotIdx}`}
+                  className={styles.paletteSlotEmpty}
+                  aria-hidden="true"
+                />
+              )
+            }
+            const upperHex = hex.toUpperCase()
+            return (
+              <button
+                key={hex}
+                type="button"
+                className={styles.paletteSwatch}
+                style={{ backgroundColor: hex }}
+                onClick={() => {
+                  pickColorHex(hex)
+                  recordRecentColor(hex)
+                }}
+                aria-label={`Son renk seç ${upperHex}`}
+                title={upperHex}
+              />
+            )
+          })}
         </div>
 
         <div className={styles.sliders}>
@@ -481,6 +509,9 @@ export function ColorPickerPanel({ containerRef }: ColorPickerPanelProps) {
               onChange={(event) =>
                 setCurrentColorChannel('h', Number(event.target.value))
               }
+              onPointerUp={commitSliderColor}
+              onKeyUp={commitSliderColor}
+              onBlur={commitSliderColor}
             />
           </label>
 
@@ -500,6 +531,9 @@ export function ColorPickerPanel({ containerRef }: ColorPickerPanelProps) {
               onChange={(event) =>
                 setCurrentColorChannel('s', Number(event.target.value))
               }
+              onPointerUp={commitSliderColor}
+              onKeyUp={commitSliderColor}
+              onBlur={commitSliderColor}
             />
           </label>
 
@@ -519,6 +553,9 @@ export function ColorPickerPanel({ containerRef }: ColorPickerPanelProps) {
               onChange={(event) =>
                 setCurrentColorChannel('v', Number(event.target.value))
               }
+              onPointerUp={commitSliderColor}
+              onKeyUp={commitSliderColor}
+              onBlur={commitSliderColor}
             />
           </label>
         </div>

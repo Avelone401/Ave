@@ -22,6 +22,7 @@ import {
   findEffectById,
   findOpaqueBounds,
   getDefaultEffectParams,
+  hsvToHex,
   invertSelectionMask,
   isIdentityTransform,
   morphSelectionMask,
@@ -1320,6 +1321,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           transform: { ...DEFAULT_SELECTION_TRANSFORM },
           alphaLocked: Boolean(activeLayer.alphaLock),
         })
+        store.recordRecentColor(store.brushConfig.color)
         return
       }
 
@@ -1514,6 +1516,12 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
 
       if (activePointerIdRef.current !== event.pointerId) return
       activePointerIdRef.current = null
+
+      if (useDrawingStore.getState().tool === 'eyedropper') {
+        const ds = useDrawingStore.getState()
+        ds.recordRecentColor(hsvToHex(ds.currentColor))
+        return
+      }
 
       if (activeLassoPointsRef.current) {
         const raw = activeLassoPointsRef.current

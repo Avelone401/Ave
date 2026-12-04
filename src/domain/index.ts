@@ -109,7 +109,10 @@ export type { ViewTransform } from './view'
 export type { HsvColor, Point2D, TriangleVertices } from './color'
 export {
   DEFAULT_HSV_COLOR,
-  FIXED_PALETTE_HEX,
+  MAX_RECENT_COLORS,
+  normalizeHexColor,
+  pushRecentColor,
+  sanitizeRecentColors,
   clampHsv,
   hsvToRgb,
   hsvToHex,

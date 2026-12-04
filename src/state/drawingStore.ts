@@ -19,6 +19,8 @@ import {
   hexToHsv,
   hsvToHex,
   isIdentityTransform,
+  pushRecentColor,
+  sanitizeRecentColors,
   type AutosaveStatus,
   type BitDepth,
   type BlendMode,
@@ -124,6 +126,7 @@ type DrawingState = {
   eraserConfig: BrushConfig
   currentColor: HsvColor
   originalColor: HsvColor
+  recentColors: string[]
   layers: Layer[]
   activeLayerId: string
   isolatedLayerId: string | null
@@ -182,7 +185,12 @@ type DrawingActions = {
   pickColorHex: (hex: string) => void
   setCurrentColorChannel: (channel: 'h' | 's' | 'v', value: number) => void
   resetCurrentToOriginal: () => void
-  hydrateColors: (current?: HsvColor, original?: HsvColor) => void
+  recordRecentColor: (hex: string) => void
+  hydrateColors: (
+    current?: HsvColor,
+    original?: HsvColor,
+    recentColors?: unknown,
+  ) => void
   setActiveLayer: (id: string) => void
   addLayer: () => string
   deleteLayer: (id: string) => void
@@ -234,6 +242,7 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
   eraserConfig: { ...DEFAULT_ERASER_CONFIG },
   currentColor: { ...DEFAULT_HSV_COLOR },
   originalColor: { ...DEFAULT_HSV_COLOR },
+  recentColors: [],
   layers: [INITIAL_LAYER],
   activeLayerId: INITIAL_LAYER.id,
   isolatedLayerId: null,
@@ -399,15 +408,32 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
       brushConfig: { ...state.brushConfig, color: hsvToHex(state.originalColor) },
     })),
 
-  hydrateColors: (current, original) =>
+  recordRecentColor: (hex) =>
+    set((state) => {
+      const next = pushRecentColor(state.recentColors, hex)
+      if (
+        next.length === state.recentColors.length &&
+        next.every((c, idx) => c === state.recentColors[idx])
+      ) {
+        return state
+      }
+      return { recentColors: next }
+    }),
+
+  hydrateColors: (current, original, recentColors) =>
     set((state) => {
       const nextOriginal = isHsvLike(original)
         ? clampHsv(original)
         : state.originalColor
       const nextCurrent = isHsvLike(current) ? clampHsv(current) : nextOriginal
+      const nextRecent =
+        recentColors !== undefined
+          ? sanitizeRecentColors(recentColors)
+          : state.recentColors
       return {
         originalColor: nextOriginal,
         currentColor: nextCurrent,
+        recentColors: nextRecent,
         brushConfig: { ...state.brushConfig, color: hsvToHex(nextCurrent) },
       }
     }),
@@ -648,7 +674,13 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
       }
     }),
 
-  commitStroke: (stroke) => get().commitOp({ ...stroke, kind: 'stroke' }),
+  commitStroke: (stroke) => {
+    const store = get()
+    store.commitOp({ ...stroke, kind: 'stroke' })
+    if (stroke.tool === 'brush') {
+      store.recordRecentColor(stroke.brush.color)
+    }
+  },
 
   undo: () =>
     set((state) => {

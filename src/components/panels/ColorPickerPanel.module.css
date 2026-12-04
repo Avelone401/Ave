@@ -67,6 +67,15 @@
   cursor: var(--ave-cursor-pointer);
 }
 
+.paletteSlotEmpty {
+  width: 100%;
+  height: 16px;
+  border: 1px dashed var(--ave-border-subtle);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-sunken);
+  box-sizing: border-box;
+}
+
 .sliders {
   display: flex;
   flex-direction: column;
@@ -170,7 +179,8 @@
     height: 18px;
   }
 
-  .paletteSwatch {
+  .paletteSwatch,
+  .paletteSlotEmpty {
     height: 12px;
   }
 

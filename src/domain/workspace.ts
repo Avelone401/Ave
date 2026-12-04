@@ -16,6 +16,7 @@ export type WorkspaceSnapshot = {
   focusMode: boolean
   currentColor?: HsvColor
   originalColor?: HsvColor
+  recentColors?: string[]
   activeBrushId?: BrushKind
   lastNewDocument?: NewDocumentSpec
   favoriteEffectIds?: string[]

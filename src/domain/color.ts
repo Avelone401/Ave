@@ -17,18 +17,53 @@ export type TriangleVertices = {
 
 export const DEFAULT_HSV_COLOR: HsvColor = { h: 0, s: 0, v: 0 }
 
-export const FIXED_PALETTE_HEX: readonly string[] = [
-  '#000000',
-  '#ffffff',
-  '#c0392b',
-  '#e67e22',
-  '#f1c40f',
-  '#27ae60',
-  '#16a085',
-  '#2980b9',
-  '#8e44ad',
-  '#795548',
-]
+export const MAX_RECENT_COLORS = 10
+
+/** Validates `#RRGGBB` and normalizes to lowercase `#rrggbb`, or returns `null`. */
+export function normalizeHexColor(hex: string): string | null {
+  if (typeof hex !== 'string') return null
+  const trimmed = hex.trim()
+  const body = trimmed.startsWith('#') ? trimmed.slice(1) : trimmed
+  if (!/^[0-9a-fA-F]{6}$/.test(body)) return null
+  return `#${body.toLowerCase()}`
+}
+
+/** Moves a valid `#RRGGBB` color to the front of `recent` (deduplicated, MRU capped at `max`). */
+export function pushRecentColor(
+  recent: readonly string[],
+  hex: string,
+  max = MAX_RECENT_COLORS,
+): string[] {
+  const normalized = normalizeHexColor(hex)
+  if (!normalized || max <= 0) return [...recent]
+  if (recent[0]?.toLowerCase() === normalized) {
+    return recent.slice(0, max)
+  }
+  const out = [normalized]
+  for (const entry of recent) {
+    const clean = normalizeHexColor(entry)
+    if (!clean || clean === normalized || out.includes(clean)) continue
+    out.push(clean)
+    if (out.length >= max) break
+  }
+  return out
+}
+
+/** Filters & deduplicates a persisted list of hex color strings safely. */
+export function sanitizeRecentColors(
+  raw: unknown,
+  max = MAX_RECENT_COLORS,
+): string[] {
+  if (!Array.isArray(raw) || max <= 0) return []
+  const out: string[] = []
+  for (const item of raw) {
+    const clean = typeof item === 'string' ? normalizeHexColor(item) : null
+    if (!clean || out.includes(clean)) continue
+    out.push(clean)
+    if (out.length >= max) break
+  }
+  return out
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))

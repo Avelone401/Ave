@@ -37,6 +37,7 @@ export default function App() {
         focusMode: ws.focusMode,
         currentColor: ds.currentColor,
         originalColor: ds.originalColor,
+        recentColors: ds.recentColors,
         activeBrushId: ds.activeBrushId,
         lastNewDocument: hs.lastNewDocument ?? undefined,
         favoriteEffectIds: ws.favoriteEffectIds,
@@ -140,7 +141,7 @@ export default function App() {
           useWorkspaceStore.getState().hydrateWorkspace(parsed)
           useDrawingStore
             .getState()
-            .hydrateColors(parsed.currentColor, parsed.originalColor)
+            .hydrateColors(parsed.currentColor, parsed.originalColor, parsed.recentColors)
           useDrawingStore.getState().hydrateBrushPreset(parsed.activeBrushId)
           if (parsed.lastNewDocument) {
             useHomeStore.getState().setLastNewDocument(parsed.lastNewDocument)
@@ -172,6 +173,7 @@ export default function App() {
       if (
         state.currentColor === prevState.currentColor &&
         state.originalColor === prevState.originalColor &&
+        state.recentColors === prevState.recentColors &&
         state.activeBrushId === prevState.activeBrushId
       ) {
         return
