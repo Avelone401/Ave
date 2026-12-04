@@ -128,6 +128,28 @@ export function stepBrushSize(currentSize: number, direction: -1 | 1): number {
   return clampBrushSize(currentSize + step)
 }
 
+/**
+ * Standardizes brush diameter across all brush kinds and eraser:
+ * - At nominal/mouse pressure (0.5) or when pressure is disabled, EVERY brush
+ *   renders at exact `size` px diameter (`1.0 * size`).
+ * - With stylus pressure enabled (`0..1`), scales smoothly around `1.0` at `p = 0.5`.
+ */
+export function computeBrushDiameter(
+  size: number,
+  kind: BrushKind,
+  pressure: number,
+  pressureEnabled?: boolean,
+): number {
+  const safeSize = Math.max(1, size)
+  if (pressureEnabled === false) return safeSize
+  const p = Math.min(1, Math.max(0, Number.isFinite(pressure) ? pressure : 0.5))
+  const factor =
+    kind === 'ink'
+      ? 0.15 + 1.7 * p // 0.15..1.85, exact 1.0 at p=0.5
+      : 0.2 + 1.6 * p // 0.20..1.80, exact 1.0 at p=0.5
+  return Math.max(1, safeSize * factor)
+}
+
 export const DEFAULT_BRUSH_PRESETS: readonly BrushPreset[] = [
   {
     id: 'pen',

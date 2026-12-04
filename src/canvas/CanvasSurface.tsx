@@ -12,6 +12,7 @@ import {
   buildMaskOutlinePath,
   combineSelectionMasks,
   compositeEffectWithSelection,
+  computeBrushDiameter,
   computePolygonBounds,
   computeRegionMask,
   createRectPolygon,
@@ -24,6 +25,7 @@ import {
   pointInSelectionBounds,
   runLocalEffect,
   simplifyPolygon,
+  type BrushKind,
   type CanvasOp,
   type CutoutPayload,
   type SelectionBounds,
@@ -1793,7 +1795,11 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       sizePreviewVisible && (tool === 'brush' || tool === 'eraser')
         ? (() => {
             const activeConfig = tool === 'brush' ? brushConfig : eraserConfig
-            const diameter = Math.max(2, activeConfig.size * view.scale)
+            const previewKind: BrushKind = tool === 'eraser' ? 'pen' : activeBrushId
+            const diameter = Math.max(
+              2,
+              computeBrushDiameter(activeConfig.size, previewKind, 0.5, false) * view.scale,
+            )
             const pointerPos = lastPointerViewportRef.current
             const isPixelBrush = tool === 'brush' && activeBrushId === 'pixel'
             const background =

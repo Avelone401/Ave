@@ -80,6 +80,7 @@ export {
   MAX_BRUSH_SIZE,
   clampBrushSize,
   stepBrushSize,
+  computeBrushDiameter,
 } from './stroke'
 export type { ViewTransform } from './view'
 export type { HsvColor, Point2D, TriangleVertices } from './color'

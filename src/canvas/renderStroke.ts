@@ -1,4 +1,4 @@
-import type { BrushConfig, BrushKind, Stroke, StrokePoint } from '@/domain'
+import { computeBrushDiameter, type BrushConfig, type BrushKind, type Stroke, type StrokePoint } from '@/domain'
 
 function hexToRgba(hex: string, alpha: number): string {
   const r = parseInt(hex.slice(1, 3), 16)
@@ -53,7 +53,10 @@ function renderSharpStroke(ctx: CanvasRenderingContext2D, stroke: Stroke) {
 
   for (let i = 0; i < points.length; i++) {
     const pt = points[i]
-    const r = Math.max(0.5, brush.size * effectivePressure(pt, brush))
+    const r = Math.max(
+      0.5,
+      computeBrushDiameter(brush.size, 'sharp', pt.pressure, brush.pressureEnabled) * 0.5,
+    )
     radii[i] = r
     if (r < minR) minR = r
     if (r > maxR) maxR = r
@@ -191,10 +194,6 @@ function unitNoise(seed: number, index: number): number {
   return x / 4294967296
 }
 
-function effectivePressure(point: StrokePoint, brush: BrushConfig): number {
-  return brush.pressureEnabled === false ? 0.5 : point.pressure
-}
-
 function drawRadialDab(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -224,14 +223,11 @@ function stampDab(
   seed: number,
   dabIndex: number,
 ) {
-  const p = effectivePressure(point, brush)
+  const diameter = computeBrushDiameter(brush.size, kind, point.pressure, brush.pressureEnabled)
 
   switch (kind) {
     case 'pixel': {
-      const pxSize = Math.max(
-        1,
-        Math.round(brush.size * (brush.pressureEnabled === false ? 1 : 0.5 + p)),
-      )
+      const pxSize = Math.max(1, Math.round(diameter))
       const left = Math.floor(point.x - pxSize / 2)
       const top = Math.floor(point.y - pxSize / 2)
       ctx.fillStyle = hexToRgba(brush.color, brush.opacity)
@@ -240,8 +236,8 @@ function stampDab(
     }
 
     case 'marker': {
-      const rx = Math.max(brush.size * p, 0.5)
-      const ry = Math.max(rx * 0.42, 0.5)
+      const rx = Math.max(0.5, diameter * 0.5)
+      const ry = Math.max(rx * 0.45, 0.5)
       ctx.save()
       ctx.translate(point.x, point.y)
       ctx.rotate(-0.44) // ~-25 deg chisel nib
@@ -254,12 +250,12 @@ function stampDab(
     }
 
     case 'sketch': {
-      const baseRadius = Math.max(brush.size * p, 0.35)
-      const subRadius = Math.max(baseRadius * 0.58, 0.35)
+      const baseRadius = Math.max(0.35, diameter * 0.5)
+      const subRadius = Math.max(baseRadius * 0.65, 0.35)
       const subAlpha = clamp01(brush.opacity * 0.55)
       for (let g = 0; g < 4; g++) {
         const angle = unitNoise(seed, dabIndex * 8 + g * 2) * Math.PI * 2
-        const dist = unitNoise(seed, dabIndex * 8 + g * 2 + 1) * baseRadius * 0.45
+        const dist = unitNoise(seed, dabIndex * 8 + g * 2 + 1) * baseRadius * 0.35
         drawRadialDab(
           ctx,
           point.x + Math.cos(angle) * dist,
@@ -274,7 +270,7 @@ function stampDab(
     }
 
     case 'ink': {
-      const radius = Math.max(brush.size * (0.25 + p * 1.1), 0.35)
+      const radius = Math.max(0.25, diameter * 0.5)
       drawRadialDab(
         ctx,
         point.x,
@@ -288,7 +284,7 @@ function stampDab(
     }
 
     case 'airbrush': {
-      const radius = Math.max(brush.size * p, 0.5)
+      const radius = Math.max(0.5, diameter * 0.5)
       drawRadialDab(
         ctx,
         point.x,
@@ -303,7 +299,7 @@ function stampDab(
 
     case 'pen':
     default: {
-      const radius = Math.max(brush.size * p, 0.25)
+      const radius = Math.max(0.25, diameter * 0.5)
       drawRadialDab(
         ctx,
         point.x,
