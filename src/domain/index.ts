@@ -124,6 +124,12 @@ export {
 } from './color'
 export type { BlendMode, Layer } from './layer'
 export { createDefaultLayer } from './layer'
+export type { LayerRect } from './layerBounds'
+export {
+  unionLayerRects,
+  computeOpLayerBounds,
+  computeRequiredLayerRect,
+} from './layerBounds'
 export type {
   BitDepth,
   AutosaveStatus,

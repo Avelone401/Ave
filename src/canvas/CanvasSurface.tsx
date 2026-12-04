@@ -16,6 +16,7 @@ import {
   computeBrushDiameter,
   computePolygonBounds,
   computeRegionMask,
+  computeRequiredLayerRect,
   createRectPolygon,
   defringeRgbaEdges,
   extractDocumentNameFromPath,
@@ -31,10 +32,12 @@ import {
   runLocalEffect,
   simplifyPolygon,
   traceRgbaToSvg,
+  unionLayerRects,
   upscaleRgba,
   type BrushKind,
   type CanvasOp,
   type CutoutPayload,
+  type LayerRect,
   type LoadedLayerBitmap,
   type SelectionBounds,
   type SelectionCombineMode,
@@ -62,6 +65,7 @@ import {
   renderCutoutPreview,
   renderLayerOp,
   renderStrokeWithAlphaLock,
+  type LayerCanvasBuffer,
 } from './renderOp'
 import { renderStroke } from './renderStroke'
 import styles from './CanvasSurface.module.css'
@@ -91,6 +95,28 @@ function disposeCanvasMap(map: Map<string, HTMLCanvasElement>) {
     canvas.height = 0
   }
   map.clear()
+}
+
+function disposeLayerBufferMap(map: Map<string, LayerCanvasBuffer>) {
+  for (const buf of map.values()) {
+    buf.canvas.width = 0
+    buf.canvas.height = 0
+  }
+  map.clear()
+}
+
+function createLayerBuffer(rect: LayerRect, dpr: number): LayerCanvasBuffer {
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(rect.width * dpr))
+  canvas.height = Math.max(1, Math.round(rect.height * dpr))
+  canvas.getContext('2d')?.setTransform(dpr, 0, 0, dpr, -rect.x * dpr, -rect.y * dpr)
+  return {
+    x: rect.x,
+    y: rect.y,
+    width: rect.width,
+    height: rect.height,
+    canvas,
+  }
 }
 
 function makeOpId(prefix: string) {
@@ -219,8 +245,8 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     const committedCanvasRef = useRef<HTMLCanvasElement>(null)
     const previewLayerCanvasRef = useRef<HTMLCanvasElement | null>(null)
     const clipScratchCanvasRef = useRef<HTMLCanvasElement | null>(null)
-    const baseCanvasesRef = useRef<Map<string, HTMLCanvasElement>>(new Map())
-    const layerCanvasesRef = useRef<Map<string, HTMLCanvasElement>>(new Map())
+    const baseCanvasesRef = useRef<Map<string, LayerCanvasBuffer>>(new Map())
+    const layerCanvasesRef = useRef<Map<string, LayerCanvasBuffer>>(new Map())
     const stampCacheRef = useRef<Map<string, HTMLCanvasElement>>(new Map())
     const dprRef = useRef(1)
 
@@ -263,27 +289,49 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     const loadingBitmapsPromiseRef = useRef<Promise<void> | null>(null)
     const loadGenerationRef = useRef(0)
 
-    function ensureCanvas(
-      map: Map<string, HTMLCanvasElement>,
+    function getMaxLayerDim(docW: number, docH: number): number {
+      return Math.max(docW, docH, Math.floor(14000 / Math.max(1, dprRef.current)))
+    }
+
+    function ensureLayerBuffer(
+      map: Map<string, LayerCanvasBuffer>,
       layerId: string,
-      width?: number,
-      height?: number,
-    ) {
-      const store = useDrawingStore.getState()
-      const w = width ?? store.documentWidth
-      const h = height ?? store.documentHeight
-      const expectedW = Math.max(1, Math.round(w * dprRef.current))
-      const expectedH = Math.max(1, Math.round(h * dprRef.current))
-      let canvas = map.get(layerId)
-      if (!canvas || canvas.width !== expectedW || canvas.height !== expectedH) {
-        if (canvas) {
-          canvas.width = 0
-          canvas.height = 0
-        }
-        canvas = createOffscreenCanvas(w, h, dprRef.current)
-        map.set(layerId, canvas)
+      rect: LayerRect,
+      preserveExisting: boolean,
+    ): LayerCanvasBuffer {
+      const dpr = dprRef.current
+      const expectedW = Math.max(1, Math.round(rect.width * dpr))
+      const expectedH = Math.max(1, Math.round(rect.height * dpr))
+      const existing = map.get(layerId)
+      if (
+        existing &&
+        existing.x === rect.x &&
+        existing.y === rect.y &&
+        existing.width === rect.width &&
+        existing.height === rect.height &&
+        existing.canvas.width === expectedW &&
+        existing.canvas.height === expectedH
+      ) {
+        return existing
       }
-      return canvas
+
+      const next = createLayerBuffer(rect, dpr)
+      if (preserveExisting && existing) {
+        const ctx = next.canvas.getContext('2d')
+        ctx?.drawImage(
+          existing.canvas,
+          existing.x,
+          existing.y,
+          existing.width,
+          existing.height,
+        )
+      }
+      if (existing) {
+        existing.canvas.width = 0
+        existing.canvas.height = 0
+      }
+      map.set(layerId, next)
+      return next
     }
 
     function compositeLayersIntoContext(
@@ -296,9 +344,9 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       const state = useDrawingStore.getState()
       targetCtx.clearRect(0, 0, w, h)
 
-      const resolveSource = (lid: string) =>
+      const resolveSource = (lid: string): LayerCanvasBuffer | undefined =>
         activePreview && activePreview.layerId === lid
-          ? activePreview.canvas
+          ? { canvas: activePreview.canvas, x: 0, y: 0, width: w, height: h }
           : layerCanvasesRef.current.get(lid)
 
       if (!ignoreIsolation && state.isolatedLayerId) {
@@ -309,7 +357,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         targetCtx.save()
         targetCtx.globalAlpha = isoLayer.opacity
         targetCtx.globalCompositeOperation = 'source-over'
-        targetCtx.drawImage(source, 0, 0, w, h)
+        targetCtx.drawImage(source.canvas, source.x, source.y, source.width, source.height)
         targetCtx.restore()
         return
       }
@@ -332,7 +380,13 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           targetCtx.globalAlpha = base.opacity
           targetCtx.globalCompositeOperation =
             base.blendMode === 'multiply' ? 'multiply' : 'source-over'
-          targetCtx.drawImage(baseSource, 0, 0, w, h)
+          targetCtx.drawImage(
+            baseSource.canvas,
+            baseSource.x,
+            baseSource.y,
+            baseSource.width,
+            baseSource.height,
+          )
           targetCtx.restore()
 
           for (let j = i + 1; j < groupEnd; j++) {
@@ -346,9 +400,21 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
               clipCtx.globalCompositeOperation = 'source-over'
               clipCtx.globalAlpha = 1
               clipCtx.clearRect(0, 0, w, h)
-              clipCtx.drawImage(childSource, 0, 0, w, h)
+              clipCtx.drawImage(
+                childSource.canvas,
+                childSource.x,
+                childSource.y,
+                childSource.width,
+                childSource.height,
+              )
               clipCtx.globalCompositeOperation = 'destination-in'
-              clipCtx.drawImage(baseSource, 0, 0, w, h)
+              clipCtx.drawImage(
+                baseSource.canvas,
+                baseSource.x,
+                baseSource.y,
+                baseSource.width,
+                baseSource.height,
+              )
               clipCtx.restore()
 
               targetCtx.save()
@@ -362,7 +428,13 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
               targetCtx.globalAlpha = child.opacity * base.opacity
               targetCtx.globalCompositeOperation =
                 child.blendMode === 'multiply' ? 'multiply' : 'source-over'
-              targetCtx.drawImage(childSource, 0, 0, w, h)
+              targetCtx.drawImage(
+                childSource.canvas,
+                childSource.x,
+                childSource.y,
+                childSource.width,
+                childSource.height,
+              )
               targetCtx.restore()
             }
           }
@@ -407,10 +479,9 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
 
     function ensureFloatingCutout(sel: SelectionState): CutoutPayload {
       if (floatingCutoutRef.current) return floatingCutoutRef.current
-      const layerCanvas = layerCanvasesRef.current.get(sel.layerId)
+      const layerBuffer = layerCanvasesRef.current.get(sel.layerId)
       const cutout = extractCutoutFromCanvas(
-        layerCanvas,
-        dprRef.current,
+        layerBuffer,
         sel.polygon,
         sel.bounds,
         sel.mask,
@@ -427,9 +498,15 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       const { documentWidth: w, documentHeight: h } = useDrawingStore.getState()
       const cutout = ensureFloatingCutout(sel)
       previewCtx.clearRect(0, 0, w, h)
-      const layerCanvas = layerCanvasesRef.current.get(sel.layerId)
-      if (layerCanvas) {
-        previewCtx.drawImage(layerCanvas, 0, 0, w, h)
+      const layerBuffer = layerCanvasesRef.current.get(sel.layerId)
+      if (layerBuffer) {
+        previewCtx.drawImage(
+          layerBuffer.canvas,
+          layerBuffer.x,
+          layerBuffer.y,
+          layerBuffer.width,
+          layerBuffer.height,
+        )
       }
       renderCutoutPreview(
         previewCtx,
@@ -474,7 +551,18 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
             continue
           }
           thumbCtx.clearRect(0, 0, thumbSize, thumbSize)
-          thumbCtx.drawImage(source, dx, dy, dw, dh)
+          thumbCtx.save()
+          thumbCtx.beginPath()
+          thumbCtx.rect(dx, dy, dw, dh)
+          thumbCtx.clip()
+          thumbCtx.drawImage(
+            source.canvas,
+            dx + source.x * scale,
+            dy + source.y * scale,
+            source.width * scale,
+            source.height * scale,
+          )
+          thumbCtx.restore()
           nextThumbs[layer.id] = thumbCanvas.toDataURL('image/png')
         }
 
@@ -513,9 +601,15 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           ctx.drawImage(committedCanvasRef.current, 0, 0, w, h)
         }
       } else {
-        const layerCanvas = layerCanvasesRef.current.get(activeLayerId)
-        if (layerCanvas) {
-          ctx.drawImage(layerCanvas, 0, 0, w, h)
+        const layerBuffer = layerCanvasesRef.current.get(activeLayerId)
+        if (layerBuffer) {
+          ctx.drawImage(
+            layerBuffer.canvas,
+            layerBuffer.x,
+            layerBuffer.y,
+            layerBuffer.width,
+            layerBuffer.height,
+          )
         }
       }
 
@@ -523,6 +617,65 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       temp.width = 0
       temp.height = 0
       return data
+    }
+
+    function sampleLayerBufferPixels(
+      layerId: string,
+      fallbackW: number,
+      fallbackH: number,
+    ): { x: number; y: number; width: number; height: number; pixels: Uint8ClampedArray } {
+      const buf = layerCanvasesRef.current.get(layerId)
+      if (!buf) {
+        return {
+          x: 0,
+          y: 0,
+          width: fallbackW,
+          height: fallbackH,
+          pixels: new Uint8ClampedArray(fallbackW * fallbackH * 4),
+        }
+      }
+      const temp = document.createElement('canvas')
+      temp.width = buf.width
+      temp.height = buf.height
+      const ctx = temp.getContext('2d')
+      if (!ctx) {
+        temp.width = 0
+        temp.height = 0
+        return {
+          x: buf.x,
+          y: buf.y,
+          width: buf.width,
+          height: buf.height,
+          pixels: new Uint8ClampedArray(buf.width * buf.height * 4),
+        }
+      }
+      ctx.drawImage(buf.canvas, 0, 0, buf.width, buf.height)
+      const pixels = new Uint8ClampedArray(ctx.getImageData(0, 0, buf.width, buf.height).data)
+      temp.width = 0
+      temp.height = 0
+      return { x: buf.x, y: buf.y, width: buf.width, height: buf.height, pixels }
+    }
+
+    function replaceDocumentRegionInBuffer(
+      layerId: string,
+      docW: number,
+      docH: number,
+      docPatch: Uint8ClampedArray,
+    ): { x: number; y: number; width: number; height: number; pixels: Uint8ClampedArray } {
+      const full = sampleLayerBufferPixels(layerId, docW, docH)
+      if (full.x === 0 && full.y === 0 && full.width === docW && full.height === docH) {
+        return { x: 0, y: 0, width: docW, height: docH, pixels: new Uint8ClampedArray(docPatch) }
+      }
+      const merged = new Uint8ClampedArray(full.pixels)
+      const rowBytes = docW * 4
+      const dstX = -full.x
+      const dstY = -full.y
+      for (let row = 0; row < docH; row++) {
+        const srcOff = row * rowBytes
+        const dstOff = ((dstY + row) * full.width + dstX) * 4
+        merged.set(docPatch.subarray(srcOff, srcOff + rowBytes), dstOff)
+      }
+      return { x: full.x, y: full.y, width: full.width, height: full.height, pixels: merged }
     }
 
     function buildClipMaskForSelection(
@@ -679,6 +832,8 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       const h = state.documentHeight
 
       const activeIds = new Set(currentLayers.map((l) => l.id))
+      const maxDim = getMaxLayerDim(w, h)
+      const dpr = dprRef.current
 
       if (currentPendingBake.length > 0) {
         for (const baked of currentPendingBake) {
@@ -688,19 +843,24 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
               : [baked.layerId]
           for (const lid of targetLayerIds) {
             if (!activeIds.has(lid)) continue
-            const base = ensureCanvas(baseCanvasesRef.current, lid, w, h)
-            const baseCtx = base.getContext('2d')
-            if (baseCtx) renderLayerOp(baseCtx, baked, lid, stampCacheRef.current)
+            const existingBase = baseCanvasesRef.current.get(lid) ?? null
+            const nextRect = computeRequiredLayerRect(w, h, existingBase, [baked], lid, maxDim)
+            const base = ensureLayerBuffer(baseCanvasesRef.current, lid, nextRect, true)
+            const baseCtx = base.canvas.getContext('2d')
+            if (baseCtx) {
+              baseCtx.setTransform(dpr, 0, 0, dpr, -base.x * dpr, -base.y * dpr)
+              renderLayerOp(baseCtx, baked, lid, stampCacheRef.current)
+            }
           }
         }
         state.clearPendingBake()
       }
 
       for (const map of [baseCanvasesRef.current, layerCanvasesRef.current]) {
-        for (const [id, canvas] of map.entries()) {
+        for (const [id, buf] of map.entries()) {
           if (!activeIds.has(id)) {
-            canvas.width = 0
-            canvas.height = 0
+            buf.canvas.width = 0
+            buf.canvas.height = 0
             map.delete(id)
           }
         }
@@ -730,22 +890,25 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
 
       for (const layer of currentLayers) {
         const layerOps = opsByLayer.get(layer.id) ?? []
-        const base = baseCanvasesRef.current.get(layer.id)
+        const base = baseCanvasesRef.current.get(layer.id) ?? null
         if (!base && layerOps.length === 0) {
           const existing = layerCanvasesRef.current.get(layer.id)
           if (existing) {
-            existing.width = 0
-            existing.height = 0
+            existing.canvas.width = 0
+            existing.canvas.height = 0
             layerCanvasesRef.current.delete(layer.id)
           }
           continue
         }
 
-        const layerCanvas = ensureCanvas(layerCanvasesRef.current, layer.id, w, h)
-        const ctx = layerCanvas.getContext('2d')
+        const targetRect = computeRequiredLayerRect(w, h, base, layerOps, layer.id, maxDim)
+        const layerBuffer = ensureLayerBuffer(layerCanvasesRef.current, layer.id, targetRect, false)
+        const ctx = layerBuffer.canvas.getContext('2d')
         if (!ctx) continue
-        ctx.clearRect(0, 0, w, h)
-        if (base) ctx.drawImage(base, 0, 0, w, h)
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
+        ctx.clearRect(0, 0, layerBuffer.canvas.width, layerBuffer.canvas.height)
+        ctx.setTransform(dpr, 0, 0, dpr, -layerBuffer.x * dpr, -layerBuffer.y * dpr)
+        if (base) ctx.drawImage(base.canvas, base.x, base.y, base.width, base.height)
         for (const op of layerOps) {
           renderLayerOp(ctx, op, layer.id, stampCacheRef.current)
         }
@@ -854,8 +1017,8 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           thumbCanvasRef.current.height = 0
           thumbCanvasRef.current = null
         }
-        disposeCanvasMap(baseMap)
-        disposeCanvasMap(layerMap)
+        disposeLayerBufferMap(baseMap)
+        disposeLayerBufferMap(layerMap)
         disposeCanvasMap(stampMap)
         if (previewLayerCanvasRef.current) {
           previewLayerCanvasRef.current.width = 0
@@ -913,8 +1076,8 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         return
       }
       loadGenerationRef.current += 1
-      disposeCanvasMap(baseCanvasesRef.current)
-      disposeCanvasMap(layerCanvasesRef.current)
+      disposeLayerBufferMap(baseCanvasesRef.current)
+      disposeLayerBufferMap(layerCanvasesRef.current)
       disposeCanvasMap(stampCacheRef.current)
       floatingCutoutRef.current = null
       const { documentWidth: w, documentHeight: h } = useDrawingStore.getState()
@@ -958,9 +1121,24 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           const bitmap = await createImageBitmap(blob)
           try {
             if (loadGenerationRef.current !== generation) return
-            const base = ensureCanvas(baseCanvasesRef.current, item.layerId, w, h)
-            const baseCtx = base.getContext('2d')
+            const baseMap = baseCanvasesRef.current
+            const existingBase = baseMap.get(item.layerId) ?? null
+            const itemRect: LayerRect = {
+              x: Math.floor(item.offsetX),
+              y: Math.floor(item.offsetY),
+              width: Math.max(1, bitmap.width),
+              height: Math.max(1, bitmap.height),
+            }
+            const docRect: LayerRect = { x: 0, y: 0, width: w, height: h }
+            let targetRect = unionLayerRects(docRect, itemRect)
+            if (existingBase) {
+              targetRect = unionLayerRects(targetRect, existingBase)
+            }
+            const base = ensureLayerBuffer(baseMap, item.layerId, targetRect, true)
+            const baseCtx = base.canvas.getContext('2d')
             if (baseCtx) {
+              const dpr = dprRef.current
+              baseCtx.setTransform(dpr, 0, 0, dpr, -base.x * dpr, -base.y * dpr)
               baseCtx.drawImage(bitmap, item.offsetX, item.offsetY)
             }
           } finally {
@@ -1086,9 +1264,15 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
 
       const { documentWidth: w, documentHeight: h } = useDrawingStore.getState()
       previewCtx.clearRect(0, 0, w, h)
-      const layerCanvas = layerCanvasesRef.current.get(stroke.layerId)
-      if (layerCanvas) {
-        previewCtx.drawImage(layerCanvas, 0, 0, w, h)
+      const layerBuffer = layerCanvasesRef.current.get(stroke.layerId)
+      if (layerBuffer) {
+        previewCtx.drawImage(
+          layerBuffer.canvas,
+          layerBuffer.x,
+          layerBuffer.y,
+          layerBuffer.width,
+          layerBuffer.height,
+        )
       }
       if (stroke.alphaLocked) {
         renderStrokeWithAlphaLock(previewCtx, stroke)
@@ -1710,16 +1894,14 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           }
           floatingCutoutRef.current = null
 
-          const pasteCenterX = clamp(
-            clip.originX + 24,
-            clip.width / 2,
-            store.documentWidth - clip.width / 2,
-          )
-          const pasteCenterY = clamp(
-            clip.originY + 24,
-            clip.height / 2,
-            store.documentHeight - clip.height / 2,
-          )
+          const pasteCenterX =
+            clip.width >= store.documentWidth
+              ? store.documentWidth / 2
+              : clamp(clip.originX + 24, clip.width / 2, store.documentWidth - clip.width / 2)
+          const pasteCenterY =
+            clip.height >= store.documentHeight
+              ? store.documentHeight / 2
+              : clamp(clip.originY + 24, clip.height / 2, store.documentHeight - clip.height / 2)
           const cutoutId = makeOpId('paste-cutout')
           const pixels = new Uint8ClampedArray(clip.pixels)
 
@@ -1805,26 +1987,43 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
 
           const w = state.documentWidth
           const h = state.documentHeight
-          const orig = sampleLogicalPixels(false, activeLayer.id, w, h)
-          const cleaned = defringeRgbaEdges(orig, w, h, radius, 0.88)
           const sel = state.selection
           const mask =
             sel && sel.layerId === activeLayer.id
               ? (sel.mask ?? polygonToMask(sel.polygon, sel.bounds, w, h))
               : null
-          const finalPixels = mask
-            ? compositeEffectWithSelection(orig, cleaned, w, h, mask)
-            : cleaned
 
-          state.commitOp({
-            kind: 'apply-effect',
-            id: makeOpId('defringe'),
-            layerId: activeLayer.id,
-            cutoutId: makeOpId('defringeimg'),
-            width: w,
-            height: h,
-            pixels: finalPixels,
-          })
+          if (mask) {
+            const orig = sampleLogicalPixels(false, activeLayer.id, w, h)
+            const cleaned = defringeRgbaEdges(orig, w, h, radius, 0.88)
+            const maskedPixels = compositeEffectWithSelection(orig, cleaned, w, h, mask)
+            const merged = replaceDocumentRegionInBuffer(activeLayer.id, w, h, maskedPixels)
+            state.commitOp({
+              kind: 'apply-effect',
+              id: makeOpId('defringe'),
+              layerId: activeLayer.id,
+              cutoutId: makeOpId('defringeimg'),
+              width: merged.width,
+              height: merged.height,
+              pixels: merged.pixels,
+              offsetX: merged.x,
+              offsetY: merged.y,
+            })
+          } else {
+            const full = sampleLayerBufferPixels(activeLayer.id, w, h)
+            const cleaned = defringeRgbaEdges(full.pixels, full.width, full.height, radius, 0.88)
+            state.commitOp({
+              kind: 'apply-effect',
+              id: makeOpId('defringe'),
+              layerId: activeLayer.id,
+              cutoutId: makeOpId('defringeimg'),
+              width: full.width,
+              height: full.height,
+              pixels: cleaned,
+              offsetX: full.x,
+              offsetY: full.y,
+            })
+          }
           compositeAllLayers()
         },
         removeBackgroundActiveLayer: () => {
@@ -1836,12 +2035,17 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
 
           const w = state.documentWidth
           const h = state.documentHeight
-          const orig = sampleLogicalPixels(false, activeLayer.id, w, h)
-          const { pixels: cleaned, removedCount } = removeBackgroundBorderSeeds(orig, w, h, {
-            tolerance: state.wandTolerance + 9,
-            defringeRadius: 2,
-            denoise: true,
-          })
+          const full = sampleLayerBufferPixels(activeLayer.id, w, h)
+          const { pixels: cleaned, removedCount } = removeBackgroundBorderSeeds(
+            full.pixels,
+            full.width,
+            full.height,
+            {
+              tolerance: state.wandTolerance + 9,
+              defringeRadius: 2,
+              denoise: true,
+            },
+          )
           if (removedCount === 0) return
           if (state.selection) {
             state.clearSelection()
@@ -1852,9 +2056,11 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
             id: makeOpId('rmbg'),
             layerId: activeLayer.id,
             cutoutId: makeOpId('rmbgimg'),
-            width: w,
-            height: h,
+            width: full.width,
+            height: full.height,
             pixels: cleaned,
+            offsetX: full.x,
+            offsetY: full.y,
           })
           compositeAllLayers()
         },
@@ -2037,14 +2243,17 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
             )
           }
 
+          const merged = replaceDocumentRegionInBuffer(layerId, width, height, finalPixels)
           state.commitOp({
             kind: 'apply-effect',
             id: makeOpId('effect'),
             layerId,
             cutoutId: makeOpId('fximg'),
-            width,
-            height,
-            pixels: new Uint8ClampedArray(finalPixels),
+            width: merged.width,
+            height: merged.height,
+            pixels: merged.pixels,
+            offsetX: merged.x,
+            offsetY: merged.y,
           })
           compositeAllLayers()
         },
@@ -2077,14 +2286,17 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
             ? compositeEffectWithSelection(orig, filtered, w, h, mask)
             : filtered
 
+          const merged = replaceDocumentRegionInBuffer(activeLayer.id, w, h, finalPixels)
           state.commitOp({
             kind: 'apply-effect',
             id: makeOpId('effect'),
             layerId: activeLayer.id,
             cutoutId: makeOpId('fximg'),
-            width: w,
-            height: h,
-            pixels: finalPixels,
+            width: merged.width,
+            height: merged.height,
+            pixels: merged.pixels,
+            offsetX: merged.x,
+            offsetY: merged.y,
           })
         },
         captureUpscaleTarget: (scope) => {
@@ -2175,51 +2387,34 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
 
           const activeLayer = state.layers.find((l) => l.id === state.activeLayerId)
           if (!activeLayer || activeLayer.locked) return false
-          const orig = sampleLogicalPixels(false, activeLayer.id, w, h)
-          const bounds = findOpaqueBounds(orig, w, h)
+          const full = sampleLayerBufferPixels(activeLayer.id, w, h)
+          const bounds = findOpaqueBounds(full.pixels, full.width, full.height)
           if (!bounds) return false
 
           const subW = bounds.width
           const subH = bounds.height
           const subPixels = new Uint8ClampedArray(subW * subH * 4)
           for (let row = 0; row < subH; row++) {
-            const srcStart = ((bounds.y + row) * w + bounds.x) * 4
-            subPixels.set(orig.subarray(srcStart, srcStart + subW * 4), row * subW * 4)
+            const srcStart = ((bounds.y + row) * full.width + bounds.x) * 4
+            subPixels.set(full.pixels.subarray(srcStart, srcStart + subW * 4), row * subW * 4)
           }
 
           const up = upscaleRgba(subPixels, subW, subH, factor, algorithm, sharpen)
-          const out = new Uint8ClampedArray(w * h * 4)
-          const centerX = bounds.x + subW / 2
-          const centerY = bounds.y + subH / 2
+          const centerX = full.x + bounds.x + subW / 2
+          const centerY = full.y + bounds.y + subH / 2
           const dstLeft = Math.round(centerX - up.width / 2)
           const dstTop = Math.round(centerY - up.height / 2)
-
-          const startY = Math.max(0, dstTop)
-          const endY = Math.min(h, dstTop + up.height)
-          const startX = Math.max(0, dstLeft)
-          const endX = Math.min(w, dstLeft + up.width)
-
-          for (let dy = startY; dy < endY; dy++) {
-            const sy = dy - dstTop
-            for (let dx = startX; dx < endX; dx++) {
-              const sx = dx - dstLeft
-              const sOff = (sy * up.width + sx) * 4
-              const dOff = (dy * w + dx) * 4
-              out[dOff] = up.pixels[sOff]
-              out[dOff + 1] = up.pixels[sOff + 1]
-              out[dOff + 2] = up.pixels[sOff + 2]
-              out[dOff + 3] = up.pixels[sOff + 3]
-            }
-          }
 
           state.commitOp({
             kind: 'apply-effect',
             id: makeOpId('upscale'),
             layerId: activeLayer.id,
             cutoutId: makeOpId('upimg'),
-            width: w,
-            height: h,
-            pixels: out,
+            width: up.width,
+            height: up.height,
+            pixels: up.pixels,
+            offsetX: dstLeft,
+            offsetY: dstTop,
           })
           compositeAllLayers()
           return true

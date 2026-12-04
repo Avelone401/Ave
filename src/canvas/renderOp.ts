@@ -1,6 +1,7 @@
 import type {
   CanvasOp,
   CutoutPayload,
+  LayerRect,
   SelectionBounds,
   SelectionMask,
   SelectionPoint,
@@ -8,6 +9,10 @@ import type {
   Stroke,
 } from '@/domain'
 import { renderStroke } from './renderStroke'
+
+export type LayerCanvasBuffer = LayerRect & {
+  canvas: HTMLCanvasElement
+}
 
 const maskCanvasCache = new WeakMap<Uint8Array, HTMLCanvasElement>()
 let alphaLockScratchCanvas: HTMLCanvasElement | null = null
@@ -54,7 +59,7 @@ export function renderStrokeWithAlphaLock(
     return
   }
 
-  const dpr = ctx.getTransform().a || 1
+  const currentTransform = ctx.getTransform()
   const scratch = getAlphaLockScratchCanvas(pxW, pxH)
   const sCtx = scratch.getContext('2d')
   if (!sCtx) return
@@ -62,7 +67,7 @@ export function renderStrokeWithAlphaLock(
   sCtx.save()
   sCtx.setTransform(1, 0, 0, 1, 0, 0)
   sCtx.clearRect(0, 0, pxW, pxH)
-  sCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  sCtx.setTransform(currentTransform)
   renderStroke(sCtx, stroke)
   sCtx.restore()
 
@@ -262,8 +267,11 @@ export function renderLayerOp(
           op.pixels,
         )
         ctx.save()
-        ctx.clearRect(0, 0, op.width, op.height)
-        ctx.drawImage(stamp, 0, 0, op.width, op.height)
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
+        ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+        ctx.restore()
+        ctx.save()
+        ctx.drawImage(stamp, op.offsetX ?? 0, op.offsetY ?? 0, op.width, op.height)
         ctx.restore()
       }
       return
@@ -271,8 +279,7 @@ export function renderLayerOp(
 }
 
 export function extractCutoutFromCanvas(
-  layerCanvas: HTMLCanvasElement | undefined,
-  dpr: number,
+  layerBuffer: LayerCanvasBuffer | undefined,
   polygon: SelectionPoint[],
   bounds: SelectionBounds,
   mask?: SelectionMask,
@@ -283,7 +290,7 @@ export function extractCutoutFromCanvas(
   const originX = bounds.x + w / 2
   const originY = bounds.y + h / 2
 
-  if (!layerCanvas || (!mask && polygon.length < 3)) {
+  if (!layerBuffer || (!mask && polygon.length < 3)) {
     return {
       cutoutId,
       width: w,
@@ -320,15 +327,11 @@ export function extractCutoutFromCanvas(
     ctx.clip()
   }
   ctx.drawImage(
-    layerCanvas,
-    bounds.x * dpr,
-    bounds.y * dpr,
-    w * dpr,
-    h * dpr,
-    0,
-    0,
-    w,
-    h,
+    layerBuffer.canvas,
+    layerBuffer.x - bounds.x,
+    layerBuffer.y - bounds.y,
+    layerBuffer.width,
+    layerBuffer.height,
   )
   ctx.restore()
 

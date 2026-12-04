@@ -9,9 +9,11 @@ import {
   type OraParsedDocument,
 } from '@/domain'
 
-function clampDimension(value: number): number {
+import type { LayerCanvasBuffer } from './renderOp'
+
+function clampDimension(value: number, maxDim = MAX_CANVAS_DIMENSION): number {
   if (!Number.isFinite(value) || value <= 0) return DEFAULT_CANVAS_WIDTH
-  return Math.min(MAX_CANVAS_DIMENSION, Math.max(1, Math.round(value)))
+  return Math.min(maxDim, Math.max(1, Math.round(value)))
 }
 
 async function canvasToBlobBytes(
@@ -58,9 +60,10 @@ export async function canvasToImageBytes(
   mime: 'image/png' | 'image/jpeg',
   background?: string,
   quality?: number,
+  maxDim = MAX_CANVAS_DIMENSION,
 ): Promise<Uint8Array> {
-  const w = clampDimension(targetWidth)
-  const h = clampDimension(targetHeight)
+  const w = clampDimension(targetWidth, maxDim)
+  const h = clampDimension(targetHeight, maxDim)
   const out = document.createElement('canvas')
   out.width = w
   out.height = h
@@ -229,7 +232,7 @@ export async function encodeOraFromLayerCanvases(params: {
   height: number
   dpi: number
   layers: Layer[]
-  layerCanvases: Map<string, HTMLCanvasElement>
+  layerCanvases: Map<string, LayerCanvasBuffer>
   compositeCanvas: HTMLCanvasElement
   activeLayerId: string
   activeBrushId: BrushKind
@@ -247,11 +250,20 @@ export async function encodeOraFromLayerCanvases(params: {
 
   const encodedLayers = await Promise.all(
     layers.map(async (layer) => {
-      const canvas = layerCanvases.get(layer.id)
-      const pngBytes = canvas
-        ? await canvasToImageBytes(canvas, width, height, 'image/png')
-        : await getEmptyPng()
-      return { layer, pngBytes }
+      const buf = layerCanvases.get(layer.id)
+      if (!buf) {
+        return { layer, pngBytes: await getEmptyPng(), offsetX: 0, offsetY: 0 }
+      }
+      const pngBytes = await canvasToImageBytes(
+        buf.canvas,
+        buf.width,
+        buf.height,
+        'image/png',
+        undefined,
+        undefined,
+        14000,
+      )
+      return { layer, pngBytes, offsetX: buf.x, offsetY: buf.y }
     }),
   )
 

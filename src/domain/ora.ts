@@ -13,6 +13,8 @@ export const ORA_MIMETYPE = 'image/openraster'
 export type OraLayerInput = {
   layer: Layer
   pngBytes: Uint8Array
+  offsetX?: number
+  offsetY?: number
 }
 
 export type OraDocumentInput = {
@@ -184,7 +186,7 @@ export function buildStackXml(
   width: number,
   height: number,
   dpi: number,
-  layersBottomToTop: Array<{ layer: Layer; src: string }>,
+  layersBottomToTop: Array<{ layer: Layer; src: string; offsetX?: number; offsetY?: number }>,
 ): string {
   const w = clamp(Math.round(width) || DEFAULT_CANVAS_WIDTH, 1, MAX_CANVAS_DIMENSION)
   const h = clamp(Math.round(height) || DEFAULT_CANVAS_HEIGHT, 1, MAX_CANVAS_DIMENSION)
@@ -192,11 +194,13 @@ export function buildStackXml(
 
   // OpenRaster <stack> stores top layer first; Ave stores bottom layer first.
   const topToBottom = [...layersBottomToTop].reverse()
-  const layerLines = topToBottom.map(({ layer, src }) => {
+  const layerLines = topToBottom.map(({ layer, src, offsetX, offsetY }) => {
     const visibility = layer.visible ? 'visible' : 'hidden'
     const compositeOp = blendModeToCompositeOp(layer.blendMode)
     const lockAttr = layer.locked ? ' edit-locked="true"' : ''
-    return `    <layer name="${escapeXml(layer.name)}" src="${escapeXml(src)}" x="0" y="0" opacity="${formatOpacity(layer.opacity)}" visibility="${visibility}" composite-op="${compositeOp}"${lockAttr} />`
+    const ox = Math.round(offsetX ?? 0)
+    const oy = Math.round(offsetY ?? 0)
+    return `    <layer name="${escapeXml(layer.name)}" src="${escapeXml(src)}" x="${ox}" y="${oy}" opacity="${formatOpacity(layer.opacity)}" visibility="${visibility}" composite-op="${compositeOp}"${lockAttr} />`
   })
 
   return [
@@ -296,13 +300,15 @@ export function encodeOra(doc: OraDocumentInput): Uint8Array {
     layer: item.layer,
     pngBytes: item.pngBytes,
     src: layerFilePath(idx),
+    offsetX: item.offsetX,
+    offsetY: item.offsetY,
   }))
 
   const stackXml = buildStackXml(
     doc.width,
     doc.height,
     doc.dpi,
-    layerEntries.map(({ layer, src }) => ({ layer, src })),
+    layerEntries.map(({ layer, src, offsetX, offsetY }) => ({ layer, src, offsetX, offsetY })),
   )
 
   const aveMeta: AveOraMeta = {

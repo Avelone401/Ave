@@ -106,6 +106,8 @@ export type ApplyEffectOp = {
   width: number
   height: number
   pixels: Uint8ClampedArray
+  offsetX?: number
+  offsetY?: number
 }
 
 export type CanvasOp =
