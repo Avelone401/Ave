@@ -35,6 +35,7 @@ export type DrawingMenuActions = {
   onQuickGrayscale: () => void
   onDefringe: () => void
   onRemoveBackground: () => void
+  onMergeLayerDown?: () => void
   onOpenUpscale: (scope: 'document' | 'layer') => void
 }
 
@@ -105,6 +106,11 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
   const activeLayer = activeLayerIndex >= 0 ? layers[activeLayerIndex] : undefined
   const canMoveUp = activeLayerIndex >= 0 && activeLayerIndex < layers.length - 1
   const canMoveDown = activeLayerIndex > 0
+  const canMergeDown =
+    activeLayerIndex > 0 &&
+    activeLayer !== undefined &&
+    !activeLayer.locked &&
+    !layers[activeLayerIndex - 1].locked
 
   useEffect(() => {
     if (!openMenu) return
@@ -356,6 +362,13 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
           label: 'Katmanı Sil',
           disabled: layers.length <= 1,
           onSelect: () => deleteLayer(activeLayerId),
+        },
+        {
+          type: 'item',
+          label: 'Alttakiyle Birleştir',
+          shortcut: 'Ctrl+M',
+          disabled: !canMergeDown,
+          onSelect: () => actions.onMergeLayerDown?.(),
         },
         { type: 'divider' },
         {

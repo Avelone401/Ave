@@ -117,6 +117,7 @@ export function DrawingView() {
       onQuickGrayscale: () => canvasRef.current?.runQuickEffect('local:grayscale'),
       onDefringe: () => canvasRef.current?.defringeActiveLayer(),
       onRemoveBackground: () => canvasRef.current?.removeBackgroundActiveLayer(),
+      onMergeLayerDown: () => canvasRef.current?.mergeActiveLayerDown(),
       onOpenUpscale: handleOpenUpscale,
     }),
     [
@@ -178,7 +179,10 @@ export function DrawingView() {
             />
             <BrushPanel containerRef={workspaceRef} />
             <SelectionContextPanel containerRef={workspaceRef} actions={selectionActions} />
-            <LayersPanel containerRef={workspaceRef} />
+            <LayersPanel
+              containerRef={workspaceRef}
+              onMergeDown={() => canvasRef.current?.mergeActiveLayerDown()}
+            />
             <ColorPickerPanel containerRef={workspaceRef} />
             <QuickMenu containerRef={workspaceRef} />
           </>

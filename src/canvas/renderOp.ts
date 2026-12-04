@@ -278,6 +278,25 @@ export function renderLayerOp(
 
     case 'delete-layer':
       return
+
+    case 'merge-down':
+      if (op.targetLayerId === layerId) {
+        const stamp = getStampCanvas(
+          stampCache,
+          op.cutoutId,
+          op.width,
+          op.height,
+          op.pixels,
+        )
+        ctx.save()
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
+        ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+        ctx.restore()
+        ctx.save()
+        ctx.drawImage(stamp, op.offsetX ?? 0, op.offsetY ?? 0, op.width, op.height)
+        ctx.restore()
+      }
+      return
   }
 }
 

@@ -6,6 +6,7 @@ import styles from './LayersPanel.module.css'
 
 type LayersPanelProps = {
   containerRef: RefObject<HTMLDivElement | null>
+  onMergeDown: () => void
 }
 
 function EyeIcon({ visible }: { visible: boolean }) {
@@ -61,6 +62,20 @@ function PlusIcon() {
   )
 }
 
+function MergeDownIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M8 2.5V10M8 10L5.2 7.2M8 10L10.8 7.2M3 13H13"
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
 function TrashIcon() {
   return (
     <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -75,8 +90,8 @@ function TrashIcon() {
   )
 }
 
-/** Floating layers panel supporting creation, deletion, rename, lock, hide, opacity, blend mode, and drag-reorder. */
-export function LayersPanel({ containerRef }: LayersPanelProps) {
+/** Floating layers panel supporting creation, merge down, deletion, rename, lock, hide, opacity, blend mode, and drag-reorder. */
+export function LayersPanel({ containerRef, onMergeDown }: LayersPanelProps) {
   const layers = useDrawingStore((state) => state.layers)
   const activeLayerId = useDrawingStore((state) => state.activeLayerId)
   const isolatedLayerId = useDrawingStore((state) => state.isolatedLayerId)
@@ -103,6 +118,11 @@ export function LayersPanel({ containerRef }: LayersPanelProps) {
   const activeLayer = layers.find((layer) => layer.id === activeLayerId) ?? layers[0]
   const activeLayerIndex = layers.findIndex((layer) => layer.id === activeLayer?.id)
   const activeCanClip = activeLayerIndex > 0
+  const canMergeDown =
+    activeLayerIndex > 0 &&
+    activeLayer !== undefined &&
+    !activeLayer.locked &&
+    !layers[activeLayerIndex - 1].locked
   const activeOpacityPercent = activeLayer ? Math.round(activeLayer.opacity * 100) : 100
 
   // Display top-most layer first while keeping bottom -> top array order in the store.
@@ -380,6 +400,17 @@ export function LayersPanel({ containerRef }: LayersPanelProps) {
             title="Yeni Katman (Ctrl+Shift+N)"
           >
             <PlusIcon />
+          </button>
+
+          <button
+            type="button"
+            className={styles.footerButton}
+            onClick={onMergeDown}
+            disabled={!canMergeDown}
+            aria-label="Alttakiyle Birleştir"
+            title="Alttakiyle Birleştir (Ctrl+M)"
+          >
+            <MergeDownIcon />
           </button>
 
           <button

@@ -24,6 +24,7 @@ export type DrawingShortcutActions = {
   onApplySelection?: () => void
   onCancelSelection?: () => void
   onNudgeSelection?: (dx: number, dy: number) => void
+  onMergeLayerDown?: () => void
   onOpenEffectsStudio?: () => void
 }
 
@@ -125,6 +126,11 @@ export function useDrawingShortcuts(actions: DrawingShortcutActions = {}) {
         if (lower === 'i') {
           event.preventDefault()
           actionsRef.current.onImportImage?.()
+          return
+        }
+        if (lower === 'm' && !event.shiftKey) {
+          event.preventDefault()
+          actionsRef.current.onMergeLayerDown?.()
           return
         }
         if (lower === 'f' && event.shiftKey) {

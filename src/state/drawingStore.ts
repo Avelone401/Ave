@@ -32,6 +32,7 @@ import {
   type HsvColor,
   type Layer,
   type LoadedLayerBitmap,
+  type MergeDownOp,
   type NewDocumentSpec,
   type SelectionCombineMode,
   type SelectionMode,
@@ -188,6 +189,7 @@ type DrawingActions = {
   setActiveLayer: (id: string) => void
   addLayer: () => string
   deleteLayer: (id: string) => void
+  mergeLayerDown: (op: MergeDownOp) => void
   renameLayer: (id: string, name: string) => void
   toggleLayerVisibility: (id: string) => void
   toggleLayerLock: (id: string) => void
@@ -514,6 +516,35 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
       }
     }),
 
+  mergeLayerDown: (op) =>
+    set((state) => {
+      if (state.layers.length <= 1) return state
+      const hasSource = state.layers.some((l) => l.id === op.sourceLayerId)
+      const hasTarget = state.layers.some((l) => l.id === op.targetLayerId)
+      if (!hasSource || !hasTarget) return state
+
+      const layers = state.layers.filter((l) => l.id !== op.sourceLayerId)
+      const ops = [...state.ops, op]
+      let pendingBake = state.pendingBake
+      if (ops.length > MAX_OPS) {
+        const baked = ops.shift()
+        if (baked) pendingBake = [...pendingBake, baked]
+      }
+
+      return {
+        layers,
+        activeLayerId: op.targetLayerId,
+        isolatedLayerId:
+          state.isolatedLayerId === op.sourceLayerId ? null : state.isolatedLayerId,
+        selection: null,
+        ops,
+        redoStack: [],
+        pendingBake,
+        isDirty: true,
+        contentRevision: state.contentRevision + 1,
+      }
+    }),
+
   renameLayer: (id, name) =>
     set((state) => {
       const trimmed = name.trim()
@@ -720,6 +751,23 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
       const nextOps = state.ops.slice(0, -1)
       const nextRedo = [...state.redoStack, undone]
 
+      if (undone.kind === 'merge-down') {
+        const nextLayers = [...state.layers]
+        if (!nextLayers.some((l) => l.id === undone.sourceLayerId)) {
+          const insertIdx = Math.min(undone.sourceIndex, nextLayers.length)
+          nextLayers.splice(insertIdx, 0, { ...undone.sourceLayer })
+        }
+        return {
+          layers: nextLayers,
+          activeLayerId: undone.sourceLayerId,
+          ops: nextOps,
+          redoStack: nextRedo,
+          selection: null,
+          isDirty: true,
+          contentRevision: state.contentRevision + 1,
+        }
+      }
+
       if (undone.kind === 'delete-layer') {
         const nextLayers = [...state.layers]
         if (!nextLayers.some((l) => l.id === undone.layerId)) {
@@ -762,6 +810,26 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
       const restored = state.redoStack[state.redoStack.length - 1]
       const nextOps = [...state.ops, restored]
       const nextRedo = state.redoStack.slice(0, -1)
+
+      if (restored.kind === 'merge-down') {
+        if (state.layers.length > 1 && state.layers.some((l) => l.id === restored.sourceLayerId)) {
+          const nextLayers = state.layers.filter((l) => l.id !== restored.sourceLayerId)
+          const activeLayerId = nextLayers.some((l) => l.id === restored.targetLayerId)
+            ? restored.targetLayerId
+            : nextLayers[nextLayers.length - 1].id
+          return {
+            layers: nextLayers,
+            activeLayerId,
+            isolatedLayerId:
+              state.isolatedLayerId === restored.sourceLayerId ? null : state.isolatedLayerId,
+            ops: nextOps,
+            redoStack: nextRedo,
+            selection: null,
+            isDirty: true,
+            contentRevision: state.contentRevision + 1,
+          }
+        }
+      }
 
       if (restored.kind === 'delete-layer') {
         const delIdx = state.layers.findIndex((l) => l.id === restored.layerId)

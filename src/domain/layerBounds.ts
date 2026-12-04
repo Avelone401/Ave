@@ -135,6 +135,15 @@ export function computeOpLayerBounds(op: CanvasOp, layerId: string): LayerRect |
         height: Math.max(1, Math.ceil(op.height)),
       }
 
+    case 'merge-down':
+      if (op.targetLayerId !== layerId) return null
+      return {
+        x: Math.floor(op.offsetX ?? 0),
+        y: Math.floor(op.offsetY ?? 0),
+        width: Math.max(1, Math.ceil(op.width)),
+        height: Math.max(1, Math.ceil(op.height)),
+      }
+
     case 'clear-polygon':
     case 'delete-layer':
       return null

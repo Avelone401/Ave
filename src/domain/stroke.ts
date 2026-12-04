@@ -121,6 +121,21 @@ export type DeleteLayerOp = {
   clearedChildClippingId?: string
 }
 
+export type MergeDownOp = {
+  kind: 'merge-down'
+  id: string
+  sourceLayerId: string
+  sourceLayer: Layer
+  sourceIndex: number
+  targetLayerId: string
+  cutoutId: string
+  width: number
+  height: number
+  pixels: Uint8ClampedArray
+  offsetX?: number
+  offsetY?: number
+}
+
 export type CanvasOp =
   | StrokeOp
   | ClearPolygonOp
@@ -129,6 +144,7 @@ export type CanvasOp =
   | SeparateLayerOp
   | ApplyEffectOp
   | DeleteLayerOp
+  | MergeDownOp
 
 export const MIN_BRUSH_SIZE = 1
 export const MAX_BRUSH_SIZE = 200

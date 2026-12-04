@@ -228,6 +228,7 @@ export type CanvasSurfaceHandle = {
   pasteClipboard: () => void
   separateSelectionToNewLayer: () => void
   copySelectionToNewLayer: () => void
+  mergeActiveLayerDown: () => void
   defringeActiveLayer: (radius?: number) => void
   removeBackgroundActiveLayer: () => void
   captureThumbnailDataUrl: (maxSize?: number) => string | null
@@ -857,9 +858,11 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       const retainedBaseIds = new Set(activeIds)
       for (const op of currentOps) {
         if (op.kind === 'delete-layer') retainedBaseIds.add(op.layerId)
+        else if (op.kind === 'merge-down') retainedBaseIds.add(op.sourceLayerId)
       }
       for (const op of state.redoStack) {
         if (op.kind === 'delete-layer') retainedBaseIds.add(op.layerId)
+        else if (op.kind === 'merge-down') retainedBaseIds.add(op.sourceLayerId)
       }
       const maxDim = getMaxLayerDim(w, h)
       const dpr = dprRef.current
@@ -870,7 +873,9 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           const targetLayerIds =
             baked.kind === 'separate-layer'
               ? [baked.sourceLayerId, baked.targetLayerId]
-              : [baked.layerId]
+              : baked.kind === 'merge-down'
+                ? [baked.targetLayerId]
+                : [baked.layerId]
           for (const lid of targetLayerIds) {
             if (!retainedBaseIds.has(lid)) continue
             const existingBase = baseCanvasesRef.current.get(lid) ?? null
@@ -919,6 +924,8 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           if (op.targetLayerId !== op.sourceLayerId) {
             pushOp(op.targetLayerId, op)
           }
+        } else if (op.kind === 'merge-down') {
+          pushOp(op.targetLayerId, op)
         } else {
           pushOp(op.layerId, op)
         }
@@ -2116,6 +2123,123 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
             transform: { ...sel.transform },
           })
           store.clearSelection()
+        },
+        mergeActiveLayerDown: () => {
+          commitPendingSelectionTransform()
+          rebuildLayerBuffersAndComposite()
+          const state = useDrawingStore.getState()
+          const idx = state.layers.findIndex((l) => l.id === state.activeLayerId)
+          if (idx <= 0) return
+
+          const source = state.layers[idx]
+          const target = state.layers[idx - 1]
+          if (!source || !target || source.locked || target.locked) return
+
+          const w = state.documentWidth
+          const h = state.documentHeight
+          const targetBuf = layerCanvasesRef.current.get(target.id)
+          const sourceBuf = layerCanvasesRef.current.get(source.id)
+
+          let mergedRect: LayerRect = { x: 0, y: 0, width: w, height: h }
+          if (targetBuf) mergedRect = unionLayerRects(mergedRect, targetBuf)
+          if (sourceBuf) mergedRect = unionLayerRects(mergedRect, sourceBuf)
+
+          const mergedCanvas = document.createElement('canvas')
+          mergedCanvas.width = mergedRect.width
+          mergedCanvas.height = mergedRect.height
+          const mCtx = mergedCanvas.getContext('2d')
+          if (!mCtx) {
+            mergedCanvas.width = 0
+            mergedCanvas.height = 0
+            return
+          }
+
+          mCtx.save()
+          mCtx.translate(-mergedRect.x, -mergedRect.y)
+          if (targetBuf) {
+            mCtx.drawImage(
+              targetBuf.canvas,
+              targetBuf.x,
+              targetBuf.y,
+              targetBuf.width,
+              targetBuf.height,
+            )
+          }
+
+          if (sourceBuf && source.visible && source.opacity > 0) {
+            if (source.clippingMask) {
+              let baseIdx = idx - 1
+              while (baseIdx > 0 && state.layers[baseIdx].clippingMask) {
+                baseIdx--
+              }
+              const baseLayer = state.layers[baseIdx]
+              const baseBuf = baseLayer ? layerCanvasesRef.current.get(baseLayer.id) : undefined
+              if (baseBuf) {
+                const scratch = document.createElement('canvas')
+                scratch.width = mergedRect.width
+                scratch.height = mergedRect.height
+                const sCtx = scratch.getContext('2d')
+                if (sCtx) {
+                  sCtx.save()
+                  sCtx.translate(-mergedRect.x, -mergedRect.y)
+                  sCtx.drawImage(
+                    sourceBuf.canvas,
+                    sourceBuf.x,
+                    sourceBuf.y,
+                    sourceBuf.width,
+                    sourceBuf.height,
+                  )
+                  sCtx.globalCompositeOperation = 'destination-in'
+                  sCtx.drawImage(baseBuf.canvas, baseBuf.x, baseBuf.y, baseBuf.width, baseBuf.height)
+                  sCtx.restore()
+
+                  mCtx.save()
+                  mCtx.globalAlpha = source.opacity
+                  mCtx.globalCompositeOperation =
+                    source.blendMode === 'multiply' ? 'multiply' : 'source-over'
+                  mCtx.drawImage(scratch, mergedRect.x, mergedRect.y, mergedRect.width, mergedRect.height)
+                  mCtx.restore()
+                }
+                scratch.width = 0
+                scratch.height = 0
+              }
+            } else {
+              mCtx.save()
+              mCtx.globalAlpha = source.opacity
+              mCtx.globalCompositeOperation =
+                source.blendMode === 'multiply' ? 'multiply' : 'source-over'
+              mCtx.drawImage(
+                sourceBuf.canvas,
+                sourceBuf.x,
+                sourceBuf.y,
+                sourceBuf.width,
+                sourceBuf.height,
+              )
+              mCtx.restore()
+            }
+          }
+          mCtx.restore()
+
+          const mergedPixels = new Uint8ClampedArray(
+            mCtx.getImageData(0, 0, mergedRect.width, mergedRect.height).data,
+          )
+          mergedCanvas.width = 0
+          mergedCanvas.height = 0
+
+          state.mergeLayerDown({
+            kind: 'merge-down',
+            id: makeOpId('merge'),
+            sourceLayerId: source.id,
+            sourceLayer: { ...source },
+            sourceIndex: idx,
+            targetLayerId: target.id,
+            cutoutId: makeOpId('mergeimg'),
+            width: mergedRect.width,
+            height: mergedRect.height,
+            pixels: mergedPixels,
+            offsetX: mergedRect.x,
+            offsetY: mergedRect.y,
+          })
         },
         defringeActiveLayer: (radius = 2) => {
           commitPendingSelectionTransform()
