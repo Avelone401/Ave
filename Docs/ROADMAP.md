@@ -45,10 +45,10 @@ Gradyan yok. Doku yok. Renkli ikon yok.
 
 | | |
 |---|---|
-| Biten | v0.1 → **v1.0.0** — tüm planlanmış sürümler tamamlandı: tuval, monokrom tasarım dili, özel imleç seti, renk çemberi + damlalık (`I`), katman önizlemeleri, 7 standartlaştırılmış fırça (keskin kalem dahil), kova + kenar farkındalıklı sihirli değnek + resim içe aktarma, `.ora` kaydet/aç + otomatik kayıt, **390 efektli (`376` G'MIC + `14` yerel) Efekt Stüdyosu**, `Yeni Belge` (6 hazır boyut, 3 GB bütçe tahmini, 8/16-bit), gerçek `Son Dosyalar` ana ekranı ve resmi NSIS kurulum paketi (`3.76 MiB` `ave.exe`, `13.36 MiB` `Ave_1.0.0_x64-setup.exe`, 3 çalıştırma ortalaması `473.3 ms` pencere açılışı, `125.37 MiB` boşta toplam bellek) |
-| Sıradaki | **Ave v1.0.0 hazır** — Masaüstündeki **Ave** kısayolu veya `Ave_1.0.0_x64-setup.exe` ile kullanılabilir |
+| Biten | v0.1 → **v1.7.0** — tüm planlanmış `v1.x` sürümleri tamamlandı: tuval, monokrom tasarım dili, özel imleç seti, renk çemberi + damlalık (`I`), katman önizlemeleri, Fırça Motoru v2 (7 fırça + tek darbe offscreen/dithering + Stabilizer + Kubelka-Munk pigment karıştırma), Akıllı Seçim v2 (`Ton/OKLab/Düşük Kalite`, Saçak Temizleyici, Tek Tık Arka Plan Kaldırma), Affinity Katman İzolasyonu + Alfa Kilidi + Kırpma Maskesi + SVG vektör dışa aktarma, **442 efektli (`376` G'MIC + `66` yerel)** Efekt Stüdyosu (bölme sürükleme + kalıcı favori/son kullanılanlar), `900×600` pencereli duyarlı arayüz ve yerleşik çevrimdışı Upscale Stüdyosu (`2x/3x/4x` Lanczos-3 / Bicubic / Scale2x) |
+| Sıradaki | **Ave v1.7.0 hazır** (geliştirici web önizlemesi ve kaynak kodu güncel; `.exe` kurulum paketi talep üzerine güncellenir) |
 
-> Masaüstündeki **Ave** kısayolu ile doğrudan açılabilir. Güncel sürüm: **Ave v1.0.0**.
+> Güncel geliştirme sürümü: **Ave v1.7.0**.
 
 ---
 
@@ -171,7 +171,7 @@ Yani **gerçekten çizim yapabileceğin bir program.**
 | **v1.4** | Tamamlandı | **Fırça Motoru v2**: Düşük opaklık kalitesi (tek darbe offscreen tampon + float32 dithering), Fırça Stabilizer (`smoothStrokePoints`), Kubelka-Munk gerçek pigment karıştırma |
 | **v1.5** | Tamamlandı | **Akıllı Seçim v2**: Renk tonu (`Hue/Chroma`) ve `OKLab` modları, düşük kalite/JPEG kenar ayrımı, Halo / Saçak Temizleyici (`Defringe`), tek tık çevrimdışı `Arka Planı Kaldır` |
 | **v1.6** | Tamamlandı | **Katman İzolasyonu ve Vektör**: Affinity tarzı `Alt+Tık` / `İzole Et` ayrı sekme düzenleme modu, Alfa Kilidi & Kırpma Maskesi, SVG vektör dışa aktarma |
-| **v1.7** | Planlı | **Yerleşik & AI Upscale**: Çevrimdışı `2x / 3x / 4x` büyütme (İllüstrasyon/Lanczos-3, Fotoğraf/Bicubic, Piksel/Scale2x) + isteğe bağlı GPU AI `real-esrgan / waifu2x` eklentisi |
+| **v1.7** | Tamamlandı | **Yerleşik Çevrimdışı Upscale Stüdyosu**: `2x / 3x / 4x` büyütme (Çizim & İllüstrasyon Lanczos-3 + halo önleyici keskinlik, Fotoğraf Bicubic, Piksel Sanatı Scale2x) ve canlı `Öncesi / Sonrası` bölünmüş önizleme |
 
 ---
 

@@ -85,6 +85,32 @@ export async function canvasToImageBytes(
   }
 }
 
+/** Encodes a raw RGBA pixel buffer into lossless PNG bytes at exact pixel dimensions. */
+export async function rgbaToPngBytes(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+): Promise<Uint8Array> {
+  const w = clampDimension(width)
+  const h = clampDimension(height)
+  const out = document.createElement('canvas')
+  out.width = w
+  out.height = h
+  const ctx = out.getContext('2d')
+  if (!ctx) {
+    out.width = 0
+    out.height = 0
+    throw new Error('PNG kodlaması için 2D tuval bağlamı oluşturulamadı.')
+  }
+  ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels), w, h), 0, 0)
+  try {
+    return await canvasToBlobBytes(out, 'image/png')
+  } finally {
+    out.width = 0
+    out.height = 0
+  }
+}
+
 /** Generates a transparent PNG at exact document dimensions for an empty layer. */
 export async function createEmptyTransparentPng(
   width: number,

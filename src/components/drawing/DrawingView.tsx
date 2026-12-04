@@ -10,6 +10,7 @@ import {
 import { findEffectById, type EffectBankId, type LastAppliedEffect } from '@/domain'
 import { useHomeStore, useWorkspaceStore } from '@/state'
 import { EffectsStudioModal } from '../effects/EffectsStudioModal'
+import { UpscaleModal } from '../effects/UpscaleModal'
 import { LayerIsolationBar } from './LayerIsolationBar'
 import { BrushPanel } from '../panels/BrushPanel'
 import { ColorPickerPanel } from '../panels/ColorPickerPanel'
@@ -34,6 +35,8 @@ export function DrawingView() {
   const docActions = useDocumentActions(canvasRef)
 
   const [effectsOpen, setEffectsOpen] = useState(false)
+  const [upscaleOpen, setUpscaleOpen] = useState(false)
+  const [upscaleScope, setUpscaleScope] = useState<'document' | 'layer'>('document')
   const [effectLaunchOpts, setEffectLaunchOpts] = useState<{
     bankId?: EffectBankId
     effectId?: string
@@ -80,6 +83,11 @@ export function DrawingView() {
     }
   }, [lastEffect])
 
+  const handleOpenUpscale = useCallback((scope: 'document' | 'layer') => {
+    setUpscaleScope(scope)
+    setUpscaleOpen(true)
+  }, [])
+
   const lastEffectLabel = useMemo(() => {
     if (!lastEffect) return null
     return findEffectById(lastEffect.effectId)?.name ?? null
@@ -109,8 +117,15 @@ export function DrawingView() {
       onQuickGrayscale: () => canvasRef.current?.runQuickEffect('local:grayscale'),
       onDefringe: () => canvasRef.current?.defringeActiveLayer(),
       onRemoveBackground: () => canvasRef.current?.removeBackgroundActiveLayer(),
+      onOpenUpscale: handleOpenUpscale,
     }),
-    [docActions, handleOpenEffectsStudio, handleRepeatLastEffect, lastEffectLabel],
+    [
+      docActions,
+      handleOpenEffectsStudio,
+      handleOpenUpscale,
+      handleRepeatLastEffect,
+      lastEffectLabel,
+    ],
   )
 
   const selectionActions = useMemo<SelectionContextActions>(
@@ -135,7 +150,7 @@ export function DrawingView() {
 
   useDrawingShortcuts({
     ...menuActions,
-    disabled: effectsOpen || newDocDialogOpen,
+    disabled: effectsOpen || newDocDialogOpen || upscaleOpen,
     onOpenEffectsStudio: () => handleOpenEffectsStudio(),
     onApplySelection: () => canvasRef.current?.applySelectionTransform(),
     onCancelSelection: () => canvasRef.current?.cancelSelection(),
@@ -175,6 +190,13 @@ export function DrawingView() {
         canvasRef={canvasRef}
         onClose={() => setEffectsOpen(false)}
         onApplied={(last) => setLastEffect(last)}
+      />
+
+      <UpscaleModal
+        open={upscaleOpen}
+        initialScope={upscaleScope}
+        canvasRef={canvasRef}
+        onClose={() => setUpscaleOpen(false)}
       />
     </div>
   )

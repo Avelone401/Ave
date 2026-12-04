@@ -1,0 +1,393 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 62;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ave-space-3);
+  background: rgb(0 0 0 / 45%);
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  width: min(94vw, 760px);
+  max-height: 92vh;
+  background: var(--ave-surface-overlay);
+  border: 1px solid var(--ave-border-strong);
+  border-radius: var(--ave-radius-lg);
+  box-shadow: var(--ave-shadow-panel);
+  overflow: hidden;
+  color: var(--ave-text);
+  font-family: var(--ave-font);
+  font-size: var(--ave-font-size);
+  user-select: none;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ave-space-2);
+  padding: var(--ave-space-2) var(--ave-space-3);
+  background: var(--ave-surface);
+  border-bottom: 1px solid var(--ave-border);
+  flex-shrink: 0;
+}
+
+.headerLeft {
+  display: flex;
+  align-items: center;
+  gap: var(--ave-space-2);
+  min-width: 0;
+}
+
+.title {
+  font-weight: 600;
+  color: var(--ave-text);
+}
+
+.badge {
+  padding: 2px var(--ave-space-2);
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  font-size: var(--ave-font-size-sm);
+  color: var(--ave-text-muted);
+}
+
+.closeButton {
+  composes: focusRing from '../../styles/global.module.css';
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--ave-border-subtle);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  color: var(--ave-text);
+  font-size: 16px;
+  line-height: 1;
+  cursor: var(--ave-cursor-pointer);
+}
+
+.closeButton:hover:not(:disabled) {
+  background: var(--ave-surface);
+  border-color: var(--ave-border-strong);
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) 268px;
+  gap: var(--ave-space-3);
+  padding: var(--ave-space-3);
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.previewPane {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ave-space-2);
+  min-width: 0;
+}
+
+.previewFrame {
+  position: relative;
+  width: 100%;
+  max-width: 360px;
+  aspect-ratio: 1 / 1;
+  border: 1px solid var(--ave-border-strong);
+  border-radius: var(--ave-radius-md);
+  overflow: hidden;
+  cursor: ew-resize;
+}
+
+.whiteBg {
+  background: #ffffff;
+}
+
+.checkerBg {
+  background-color: #efefef;
+  background-image:
+    linear-gradient(45deg, #d8d8d8 25%, transparent 25%),
+    linear-gradient(-45deg, #d8d8d8 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #d8d8d8 75%),
+    linear-gradient(-45deg, transparent 75%, #d8d8d8 75%);
+  background-size: 16px 16px;
+  background-position:
+    0 0,
+    0 8px,
+    8px -8px,
+    -8px 0;
+}
+
+.previewCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.splitLine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #232323;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 85%);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.splitHandle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 28px;
+  border: 1px solid var(--ave-border-strong);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-overlay);
+  transform: translate(-50%, -50%);
+  box-shadow: var(--ave-shadow-panel);
+}
+
+.cornerTag {
+  position: absolute;
+  top: 8px;
+  padding: 2px 6px;
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: rgb(255 255 255 / 90%);
+  color: #232323;
+  font-size: 10.5px;
+  font-weight: 500;
+  pointer-events: none;
+}
+
+.cornerLeft {
+  left: 8px;
+}
+
+.cornerRight {
+  right: 8px;
+}
+
+.previewHint {
+  margin: 0;
+  font-size: var(--ave-font-size-sm);
+  color: var(--ave-text-muted);
+  text-align: center;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ave-space-2);
+  min-width: 0;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sectionTitle {
+  font-size: var(--ave-font-size-sm);
+  font-weight: 600;
+  color: var(--ave-text-muted);
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.factorRow {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.segButton {
+  composes: focusRing from '../../styles/global.module.css';
+  height: 26px;
+  padding: 0 var(--ave-space-2);
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  color: var(--ave-text);
+  font-size: var(--ave-font-size-sm);
+  cursor: var(--ave-cursor-pointer);
+  white-space: nowrap;
+}
+
+.segButton:hover:not(:disabled) {
+  background: var(--ave-surface);
+  border-color: var(--ave-border-strong);
+}
+
+.segButton:disabled {
+  color: var(--ave-text-disabled);
+  cursor: var(--ave-cursor-default);
+}
+
+.algoList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.algoButton {
+  composes: focusRing from '../../styles/global.module.css';
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 5px var(--ave-space-2);
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  color: var(--ave-text);
+  text-align: left;
+  cursor: var(--ave-cursor-pointer);
+}
+
+.algoButton:hover {
+  background: var(--ave-surface);
+  border-color: var(--ave-border-strong);
+}
+
+.algoTitle {
+  font-size: var(--ave-font-size-sm);
+  font-weight: 500;
+}
+
+.algoHint {
+  font-size: 10.5px;
+  color: var(--ave-text-muted);
+}
+
+.selected,
+.selected:hover:not(:disabled) {
+  background: var(--ave-surface-sunken);
+  border-color: var(--ave-border-strong);
+  font-weight: 500;
+}
+
+.sliderHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sliderValue {
+  font-size: var(--ave-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--ave-text);
+}
+
+.slider {
+  composes: focusRing from '../../styles/global.module.css';
+  width: 100%;
+  height: var(--ave-space-4);
+  margin: 0;
+  background: transparent;
+  cursor: var(--ave-cursor-pointer);
+}
+
+.metaLine {
+  font-size: 11px;
+  color: var(--ave-text-muted);
+}
+
+.infoCard {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: var(--ave-space-2);
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface);
+  font-size: 11px;
+}
+
+.infoRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ave-space-2);
+  color: var(--ave-text-muted);
+}
+
+.infoRow strong {
+  color: var(--ave-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.warning {
+  margin: 0;
+  padding: 4px var(--ave-space-2);
+  border: 1px solid var(--ave-border-strong);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-sunken);
+  color: var(--ave-text);
+  font-size: 11px;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ave-space-2);
+  padding: var(--ave-space-2) var(--ave-space-3);
+  background: var(--ave-surface);
+  border-top: 1px solid var(--ave-border);
+  flex-shrink: 0;
+}
+
+.cancelButton,
+.applyButton {
+  composes: focusRing from '../../styles/global.module.css';
+  height: 28px;
+  padding: 0 var(--ave-space-3);
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  font-size: var(--ave-font-size-sm);
+  cursor: var(--ave-cursor-pointer);
+}
+
+.cancelButton {
+  background: var(--ave-surface-raised);
+  color: var(--ave-text);
+}
+
+.applyButton {
+  border-color: var(--ave-border-strong);
+  background: var(--ave-surface-sunken);
+  color: var(--ave-text);
+  font-weight: 500;
+}
+
+.applyButton:disabled,
+.cancelButton:disabled {
+  color: var(--ave-text-disabled);
+  cursor: var(--ave-cursor-default);
+}
+
+@media (max-width: 700px) {
+  .body {
+    grid-template-columns: 1fr;
+  }
+
+  .previewFrame {
+    max-width: 240px;
+  }
+}

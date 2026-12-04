@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react'
 import {
+  MAX_CANVAS_DIMENSION,
   DEFAULT_SELECTION_TRANSFORM,
   buildFillPatchFromMask,
   buildMaskOutlinePath,
@@ -19,6 +20,7 @@ import {
   defringeRgbaEdges,
   extractDocumentNameFromPath,
   findEffectById,
+  findOpaqueBounds,
   getDefaultEffectParams,
   invertSelectionMask,
   isIdentityTransform,
@@ -28,9 +30,11 @@ import {
   runLocalEffect,
   simplifyPolygon,
   traceRgbaToSvg,
+  upscaleRgba,
   type BrushKind,
   type CanvasOp,
   type CutoutPayload,
+  type LoadedLayerBitmap,
   type SelectionBounds,
   type SelectionCombineMode,
   type SelectionMask,
@@ -39,6 +43,8 @@ import {
   type SelectionState,
   type Stroke,
   type StrokePoint,
+  type UpscaleAlgorithm,
+  type UpscaleFactor,
   type ViewTransform,
 } from '@/domain'
 import { clearAutosaveDraft, saveJpeg, savePng, saveSvg } from '@/platform/files'
@@ -48,6 +54,7 @@ import {
   decodeImageBytesToRgbaFit,
   decodeOraBytes,
   encodeOraFromLayerCanvases,
+  rgbaToPngBytes,
 } from './oraCodec'
 import {
   extractCutoutFromCanvas,
@@ -135,6 +142,23 @@ export type CapturedEffectTarget = {
   selectionMask: SelectionMask | null
 }
 
+export type CapturedUpscaleTarget = {
+  layerId: string
+  layerName: string
+  layerCount: number
+  locked: boolean
+  width: number
+  height: number
+  pixels: Uint8ClampedArray
+}
+
+export type UpscaleApplyOptions = {
+  scope: 'document' | 'layer'
+  factor: UpscaleFactor
+  algorithm: UpscaleAlgorithm
+  sharpen: number
+}
+
 export type CanvasSurfaceHandle = {
   exportPng: () => void
   exportJpeg: () => void
@@ -180,6 +204,8 @@ export type CanvasSurfaceHandle = {
     sourcePixels?: Uint8ClampedArray,
   ) => void
   runQuickEffect: (effectId: string) => void
+  captureUpscaleTarget: (scope: 'document' | 'layer') => CapturedUpscaleTarget | null
+  applyUpscale: (options: UpscaleApplyOptions) => Promise<boolean>
 }
 
 type CanvasSurfaceProps = {
@@ -2052,6 +2078,143 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
             height: h,
             pixels: finalPixels,
           })
+        },
+        captureUpscaleTarget: (scope) => {
+          commitPendingSelectionTransform()
+          rebuildLayerBuffersAndComposite()
+          const state = useDrawingStore.getState()
+          const activeLayer = state.layers.find((l) => l.id === state.activeLayerId)
+          if (!activeLayer) return null
+          const w = state.documentWidth
+          const h = state.documentHeight
+
+          let pixels: Uint8ClampedArray
+          if (scope === 'document') {
+            const temp = document.createElement('canvas')
+            temp.width = w
+            temp.height = h
+            const ctx = temp.getContext('2d')
+            if (ctx) {
+              ctx.fillStyle = '#ffffff'
+              ctx.fillRect(0, 0, w, h)
+              compositeLayersIntoContext(ctx, w, h, undefined, true)
+              pixels = new Uint8ClampedArray(ctx.getImageData(0, 0, w, h).data)
+            } else {
+              pixels = new Uint8ClampedArray(w * h * 4)
+            }
+            temp.width = 0
+            temp.height = 0
+          } else {
+            pixels = sampleLogicalPixels(false, activeLayer.id, w, h)
+          }
+
+          return {
+            layerId: activeLayer.id,
+            layerName: activeLayer.name,
+            layerCount: state.layers.length,
+            locked: activeLayer.locked,
+            width: w,
+            height: h,
+            pixels,
+          }
+        },
+        applyUpscale: async ({ scope, factor, algorithm, sharpen }) => {
+          commitPendingSelectionTransform()
+          rebuildLayerBuffersAndComposite()
+          const state = useDrawingStore.getState()
+          const w = state.documentWidth
+          const h = state.documentHeight
+
+          if (scope === 'document') {
+            const nextW = w * factor
+            const nextH = h * factor
+            if (nextW > MAX_CANVAS_DIMENSION || nextH > MAX_CANVAS_DIMENSION) {
+              return false
+            }
+
+            const layerBitmaps: LoadedLayerBitmap[] = []
+            for (const layer of state.layers) {
+              const orig = sampleLogicalPixels(false, layer.id, w, h)
+              if (!findOpaqueBounds(orig, w, h)) continue
+              const upscaled = upscaleRgba(orig, w, h, factor, algorithm, sharpen)
+              const pngBytes = await rgbaToPngBytes(
+                upscaled.pixels,
+                upscaled.width,
+                upscaled.height,
+              )
+              layerBitmaps.push({
+                layerId: layer.id,
+                pngBytes,
+                offsetX: 0,
+                offsetY: 0,
+              })
+            }
+
+            state.loadDocument({
+              width: nextW,
+              height: nextH,
+              dpi: state.documentDpi,
+              layers: state.layers.map((l) => ({ ...l })),
+              activeLayerId: state.activeLayerId,
+              activeBrushId: state.activeBrushId,
+              filePath: state.filePath,
+              documentName: state.documentName,
+              layerBitmaps,
+              isDirty: true,
+            })
+            return true
+          }
+
+          const activeLayer = state.layers.find((l) => l.id === state.activeLayerId)
+          if (!activeLayer || activeLayer.locked) return false
+          const orig = sampleLogicalPixels(false, activeLayer.id, w, h)
+          const bounds = findOpaqueBounds(orig, w, h)
+          if (!bounds) return false
+
+          const subW = bounds.width
+          const subH = bounds.height
+          const subPixels = new Uint8ClampedArray(subW * subH * 4)
+          for (let row = 0; row < subH; row++) {
+            const srcStart = ((bounds.y + row) * w + bounds.x) * 4
+            subPixels.set(orig.subarray(srcStart, srcStart + subW * 4), row * subW * 4)
+          }
+
+          const up = upscaleRgba(subPixels, subW, subH, factor, algorithm, sharpen)
+          const out = new Uint8ClampedArray(w * h * 4)
+          const centerX = bounds.x + subW / 2
+          const centerY = bounds.y + subH / 2
+          const dstLeft = Math.round(centerX - up.width / 2)
+          const dstTop = Math.round(centerY - up.height / 2)
+
+          const startY = Math.max(0, dstTop)
+          const endY = Math.min(h, dstTop + up.height)
+          const startX = Math.max(0, dstLeft)
+          const endX = Math.min(w, dstLeft + up.width)
+
+          for (let dy = startY; dy < endY; dy++) {
+            const sy = dy - dstTop
+            for (let dx = startX; dx < endX; dx++) {
+              const sx = dx - dstLeft
+              const sOff = (sy * up.width + sx) * 4
+              const dOff = (dy * w + dx) * 4
+              out[dOff] = up.pixels[sOff]
+              out[dOff + 1] = up.pixels[sOff + 1]
+              out[dOff + 2] = up.pixels[sOff + 2]
+              out[dOff + 3] = up.pixels[sOff + 3]
+            }
+          }
+
+          state.commitOp({
+            kind: 'apply-effect',
+            id: makeOpId('upscale'),
+            layerId: activeLayer.id,
+            cutoutId: makeOpId('upimg'),
+            width: w,
+            height: h,
+            pixels: out,
+          })
+          compositeAllLayers()
+          return true
         },
       }),
       [],

@@ -35,6 +35,7 @@ export type DrawingMenuActions = {
   onQuickGrayscale: () => void
   onDefringe: () => void
   onRemoveBackground: () => void
+  onOpenUpscale: (scope: 'document' | 'layer') => void
 }
 
 type MenuId =
@@ -255,6 +256,12 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
           disabled: !hasSelection,
           onSelect: actions.onDeselect,
         },
+        { type: 'divider' },
+        {
+          type: 'item',
+          label: 'Belgeyi Büyüt (Upscale)...',
+          onSelect: () => actions.onOpenUpscale('document'),
+        },
       ],
     },
     {
@@ -410,6 +417,11 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
           label: 'Katmanı SVG Olarak Dışa Aktar...',
           onSelect: actions.onExportSvgLayer,
         },
+        {
+          type: 'item',
+          label: 'Katmanı Büyüt (Upscale)...',
+          onSelect: () => actions.onOpenUpscale('layer'),
+        },
       ],
     },
     {
@@ -421,6 +433,11 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
           label: 'Efekt Stüdyosu...',
           shortcut: 'Ctrl+Shift+F',
           onSelect: () => actions.onOpenEffectsStudio(),
+        },
+        {
+          type: 'item',
+          label: 'Görüntü Büyüt (Upscale)...',
+          onSelect: () => actions.onOpenUpscale('document'),
         },
         {
           type: 'item',

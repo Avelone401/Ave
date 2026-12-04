@@ -146,6 +146,17 @@ export {
 } from './document'
 export type { SvgTraceOptions } from './svgTracer'
 export { traceRgbaToSvg } from './svgTracer'
+export type {
+  UpscaleFactor,
+  UpscaleAlgorithm,
+  UpscaleResult,
+  PixelBounds,
+} from './upscale'
+export {
+  computeUpscaledDimensions,
+  findOpaqueBounds,
+  upscaleRgba,
+} from './upscale'
 export type { ZipEntryInput, InflateRawFn } from './zip'
 export { crc32, createZip, readZip } from './zip'
 export type {

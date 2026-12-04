@@ -735,7 +735,7 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
         filePath: payload.filePath,
         documentName: payload.documentName,
         isDirty: payload.isDirty ?? false,
-        contentRevision: 0,
+        contentRevision: payload.isDirty ? 1 : 0,
         autosaveStatus: 'idle',
         lastSavedAt: null,
         layerThumbnails: {},

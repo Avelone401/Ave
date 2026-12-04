@@ -1,5 +1,10 @@
 export { CanvasSurface } from './CanvasSurface'
-export type { CanvasSurfaceHandle, CapturedEffectTarget } from './CanvasSurface'
+export type {
+  CanvasSurfaceHandle,
+  CapturedEffectTarget,
+  CapturedUpscaleTarget,
+  UpscaleApplyOptions,
+} from './CanvasSurface'
 export { EffectPreviewEngine } from './effectPreviewEngine'
 export type { EffectPreviewResult } from './effectPreviewEngine'
 export {
