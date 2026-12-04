@@ -46,9 +46,9 @@ Gradyan yok. Doku yok. Renkli ikon yok.
 | | |
 |---|---|
 | Biten | v0.1 → **v1.7.0** — tüm planlanmış `v1.x` sürümleri tamamlandı: tuval, monokrom tasarım dili, özel imleç seti, renk çemberi + damlalık (`I`), katman önizlemeleri, Fırça Motoru v2 (7 fırça + tek darbe offscreen/dithering + Stabilizer + Kubelka-Munk pigment karıştırma), Akıllı Seçim v2 (`Ton/OKLab/Düşük Kalite`, Saçak Temizleyici, Tek Tık Arka Plan Kaldırma), Affinity Katman İzolasyonu + Alfa Kilidi + Kırpma Maskesi + SVG vektör dışa aktarma, **442 efektli (`376` G'MIC + `66` yerel)** Efekt Stüdyosu (bölme sürükleme + kalıcı favori/son kullanılanlar), `900×600` pencereli duyarlı arayüz ve yerleşik çevrimdışı Upscale Stüdyosu (`2x/3x/4x` Lanczos-3 / Bicubic / Scale2x) |
-| Sıradaki | **Ave v1.7.0 hazır** (geliştirici web önizlemesi ve kaynak kodu güncel; `.exe` kurulum paketi talep üzerine güncellenir) |
+| Sıradaki | **Ave v1.7.0 hazır** — Masaüstündeki **Ave** kısayolu (`3.79 MiB` `ave.exe`) veya `Ave_1.7.0_x64-setup.exe` (`13.40 MiB`) ile kullanılabilir |
 
-> Güncel geliştirme sürümü: **Ave v1.7.0**.
+> Masaüstündeki **Ave** kısayolu ile doğrudan açılabilir. Güncel sürüm: **Ave v1.7.0**.
 
 ---
 

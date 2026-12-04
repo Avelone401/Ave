@@ -43,9 +43,9 @@ write ships.** It is not scaffolding.
 | | |
 |---|---|
 | Spec | `Docs/PRD/AVE_PRD_v1.2.md` — v1.0.0 shipped; v1.1–v1.7 implemented on `feature/ora-autosave` |
-| Milestone | **v1.7.0 — All planned v1.x milestones complete (Dev Web Edition)** |
-| Active task | None (all planned v0.1–v1.7.0 milestones implemented & verified) |
-| Installer | `src-tauri/target/release/bundle/nsis/Ave_1.0.0_x64-setup.exe` (held at v1.0.0 per owner instruction until requested) |
+| Milestone | **v1.7.0 — All planned v1.x milestones + desktop binary/NSIS installer updated** |
+| Active task | None (all planned v0.1–v1.7.0 milestones & v1.7.0 installer verified) |
+| Installer | `src-tauri/target/release/bundle/nsis/Ave_1.7.0_x64-setup.exe` (`13.40 MiB`, `ave.exe` `3.79 MiB`) |
 | Completed | AVE-001 → AVE-012 (v1.0.0) · v1.1 (panel UX & slider wheel) · v1.2 (Effects Studio 442 effects & persistent favorites) · v1.3 (responsive 900×600 layout) · v1.4 (Brush Engine v2) · v1.5 (Smart Selection v2, Defringe, Bg Removal) · v1.6 (Layer Isolation, Alpha Lock, Clipping Mask, SVG Export) · v1.7 (Offline Upscale Studio) |
 
 Toolbar polish after the owner's second test (darker canvas surround, toolbar
