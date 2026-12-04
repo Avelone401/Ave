@@ -2,6 +2,7 @@
   position: absolute;
   z-index: 10;
   display: flex;
+  box-sizing: border-box;
   background: var(--ave-surface-overlay);
   border: 1px solid var(--ave-border);
   border-radius: var(--ave-radius-md);
@@ -118,14 +119,71 @@
 }
 
 .vertical .body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
   padding: var(--ave-space-2);
 }
 
 .vertical.small .body {
+  overflow: visible;
   padding: var(--ave-space-1);
 }
 
 .horizontal .body {
   display: flex;
   align-items: center;
+}
+
+.resizeHandle {
+  position: absolute;
+  z-index: 2;
+  touch-action: none;
+}
+
+.resizeLeft {
+  top: 26px;
+  bottom: 8px;
+  left: -3px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.resizeRight {
+  top: 26px;
+  bottom: 8px;
+  right: -3px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.resizeBottom {
+  right: 8px;
+  bottom: -3px;
+  left: 8px;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.resizeCorner {
+  right: 1px;
+  bottom: 1px;
+  width: 10px;
+  height: 10px;
+  cursor: nwse-resize;
+  background:
+    linear-gradient(
+      -45deg,
+      transparent 0 2px,
+      var(--ave-border-strong) 2px 3px,
+      transparent 3px 5px,
+      var(--ave-border-strong) 5px 6px,
+      transparent 6px
+    );
+  opacity: 0.7;
+  border-radius: 0 0 var(--ave-radius-sm) 0;
+}
+
+.resizeCorner:hover {
+  opacity: 1;
 }

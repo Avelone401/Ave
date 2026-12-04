@@ -157,7 +157,7 @@ export function useDrawingShortcuts(actions: DrawingShortcutActions = {}) {
         event.preventDefault()
         const { tool, brushConfig, eraserConfig, setToolSize, flashSizePreview } =
           useDrawingStore.getState()
-        if (tool === 'select') return
+        if (tool !== 'brush' && tool !== 'eraser') return
         const currentSize = tool === 'brush' ? brushConfig.size : eraserConfig.size
         setToolSize(stepBrushSize(currentSize, event.key === ']' ? 1 : -1))
         flashSizePreview()
@@ -212,8 +212,18 @@ export function useDrawingShortcuts(actions: DrawingShortcutActions = {}) {
         return
       }
 
+      if (lower === 'g') {
+        setTool('fill')
+        return
+      }
+
       if (lower === 's') {
         setTool('select')
+        return
+      }
+
+      if (lower === 'w') {
+        setTool('wand')
         return
       }
 

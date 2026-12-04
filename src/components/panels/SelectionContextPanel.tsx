@@ -249,6 +249,8 @@ export function SelectionContextPanel({
       title="Seçim"
       containerRef={containerRef}
       defaultAnchor="top-left"
+      minWidth={170}
+      maxWidth={260}
       smallContent={smallContent}
     >
       <div className={styles.normalStack}>

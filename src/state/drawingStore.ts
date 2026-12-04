@@ -70,7 +70,6 @@ function updateActiveBrushOrEraser(
   state: DrawingState,
   patch: Partial<BrushConfig>,
 ): Partial<DrawingState> | DrawingState {
-  if (state.tool === 'select') return state
   if (state.tool === 'brush') {
     const nextBrush = { ...state.brushConfig, ...patch }
     return {
@@ -84,7 +83,10 @@ function updateActiveBrushOrEraser(
       },
     }
   }
-  return { eraserConfig: { ...state.eraserConfig, ...patch } }
+  if (state.tool === 'eraser') {
+    return { eraserConfig: { ...state.eraserConfig, ...patch } }
+  }
+  return state
 }
 
 type LoadDocumentPayload = {
@@ -129,6 +131,11 @@ type DrawingState = {
   autosaveStatus: AutosaveStatus
   lastSavedAt: number | null
   loadedLayerBitmaps: LoadedLayerBitmap[]
+  layerThumbnails: Record<string, string>
+  fillTolerance: number
+  wandTolerance: number
+  wandContiguous: boolean
+  sampleAllLayers: boolean
   sizePreviewVisible: boolean
   sizePreviewToken: number
   // Bumped by reset()/loadDocument() so the canvas layer can notice a fresh
@@ -143,6 +150,11 @@ type DrawingActions = {
   setToolOpacity: (opacity: number) => void
   setToolSoftness: (softness: number) => void
   setToolPressureEnabled: (enabled: boolean) => void
+  setFillTolerance: (tolerance: number) => void
+  setWandTolerance: (tolerance: number) => void
+  setWandContiguous: (contiguous: boolean) => void
+  setSampleAllLayers: (enabled: boolean) => void
+  setLayerThumbnails: (thumbs: Record<string, string>) => void
   hydrateBrushPreset: (id?: BrushKind) => void
   pickColor: (hsv: HsvColor) => void
   pickColorHex: (hex: string) => void
@@ -211,6 +223,11 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
   autosaveStatus: 'idle',
   lastSavedAt: null,
   loadedLayerBitmaps: [],
+  layerThumbnails: {},
+  fillTolerance: 24,
+  wandTolerance: 24,
+  wandContiguous: true,
+  sampleAllLayers: false,
   sizePreviewVisible: false,
   sizePreviewToken: 0,
   resetToken: 0,
@@ -230,28 +247,50 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
 
   setToolSize: (size) =>
     set((state) => {
-      if (!Number.isFinite(size) || state.tool === 'select') return state
+      if (!Number.isFinite(size) || (state.tool !== 'brush' && state.tool !== 'eraser')) {
+        return state
+      }
       const clamped = clampBrushSize(size)
       return updateActiveBrushOrEraser(state, { size: clamped })
     }),
 
   setToolOpacity: (opacity) =>
     set((state) => {
-      if (!Number.isFinite(opacity) || state.tool === 'select') return state
+      if (!Number.isFinite(opacity) || (state.tool !== 'brush' && state.tool !== 'eraser')) {
+        return state
+      }
       return updateActiveBrushOrEraser(state, { opacity: clamp(opacity, 0.01, 1) })
     }),
 
   setToolSoftness: (softness) =>
     set((state) => {
-      if (!Number.isFinite(softness) || state.tool === 'select') return state
+      if (!Number.isFinite(softness) || (state.tool !== 'brush' && state.tool !== 'eraser')) {
+        return state
+      }
       return updateActiveBrushOrEraser(state, { softness: clamp(softness, 0, 1) })
     }),
 
   setToolPressureEnabled: (enabled) =>
     set((state) => {
-      if (state.tool === 'select') return state
+      if (state.tool !== 'brush' && state.tool !== 'eraser') return state
       return updateActiveBrushOrEraser(state, { pressureEnabled: Boolean(enabled) })
     }),
+
+  setFillTolerance: (tolerance) =>
+    set((state) =>
+      Number.isFinite(tolerance) ? { fillTolerance: clamp(Math.round(tolerance), 0, 100) } : state,
+    ),
+
+  setWandTolerance: (tolerance) =>
+    set((state) =>
+      Number.isFinite(tolerance) ? { wandTolerance: clamp(Math.round(tolerance), 0, 100) } : state,
+    ),
+
+  setWandContiguous: (contiguous) => set({ wandContiguous: Boolean(contiguous) }),
+
+  setSampleAllLayers: (enabled) => set({ sampleAllLayers: Boolean(enabled) }),
+
+  setLayerThumbnails: (thumbs) => set({ layerThumbnails: thumbs }),
 
   hydrateBrushPreset: (id) =>
     set((state) => {
@@ -551,7 +590,7 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
 
   flashSizePreview: () =>
     set((state) =>
-      state.tool === 'select'
+      state.tool !== 'brush' && state.tool !== 'eraser'
         ? state
         : {
             sizePreviewVisible: true,
@@ -594,6 +633,7 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
         contentRevision: 0,
         autosaveStatus: 'idle',
         lastSavedAt: null,
+        layerThumbnails: {},
         sizePreviewVisible: false,
         resetToken: state.resetToken + 1,
       }
@@ -638,6 +678,7 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
         autosaveStatus: 'idle',
         lastSavedAt: null,
         loadedLayerBitmaps: [],
+        layerThumbnails: {},
         sizePreviewVisible: false,
         resetToken: state.resetToken + 1,
       }

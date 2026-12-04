@@ -8,13 +8,17 @@ import {
 } from 'react'
 import {
   DEFAULT_SELECTION_TRANSFORM,
+  buildFillPatchFromMask,
+  buildMaskOutlinePath,
   computePolygonBounds,
+  computeRegionMask,
   createRectPolygon,
   isIdentityTransform,
   pointInSelectionBounds,
   simplifyPolygon,
   type CanvasOp,
   type CutoutPayload,
+  type SelectionMask,
   type SelectionMode,
   type SelectionPoint,
   type SelectionState,
@@ -142,6 +146,8 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     const gestureRef = useRef<TouchGesture | null>(null)
     const lastPointerViewportRef = useRef<TouchPoint | null>(null)
     const hasFitRef = useRef(false)
+    const thumbCanvasRef = useRef<HTMLCanvasElement | null>(null)
+    const thumbTimerRef = useRef<number | undefined>(undefined)
 
     const [liveLassoPath, setLiveLassoPath] = useState<SelectionPoint[] | null>(null)
 
@@ -225,6 +231,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         dprRef.current,
         sel.polygon,
         sel.bounds,
+        sel.mask,
       )
       floatingCutoutRef.current = cutout
       return cutout
@@ -248,8 +255,138 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         sel.polygon,
         cutout,
         sel.transform,
+        sel.mask,
       )
       compositeAllLayers({ layerId: sel.layerId, canvas: preview })
+    }
+
+    function scheduleLayerThumbnailsUpdate() {
+      window.clearTimeout(thumbTimerRef.current)
+      thumbTimerRef.current = window.setTimeout(() => {
+        const state = useDrawingStore.getState()
+        const w = state.documentWidth
+        const h = state.documentHeight
+        const thumbSize = 32
+
+        if (!thumbCanvasRef.current) {
+          const canvas = document.createElement('canvas')
+          canvas.width = thumbSize
+          canvas.height = thumbSize
+          thumbCanvasRef.current = canvas
+        }
+        const thumbCanvas = thumbCanvasRef.current
+        const thumbCtx = thumbCanvas.getContext('2d')
+        if (!thumbCtx) return
+
+        const scale = Math.min(thumbSize / w, thumbSize / h)
+        const dw = Math.max(1, Math.round(w * scale))
+        const dh = Math.max(1, Math.round(h * scale))
+        const dx = Math.floor((thumbSize - dw) / 2)
+        const dy = Math.floor((thumbSize - dh) / 2)
+
+        const nextThumbs: Record<string, string> = {}
+        for (const layer of state.layers) {
+          const source = layerCanvasesRef.current.get(layer.id)
+          if (!source) {
+            nextThumbs[layer.id] = ''
+            continue
+          }
+          thumbCtx.clearRect(0, 0, thumbSize, thumbSize)
+          thumbCtx.drawImage(source, dx, dy, dw, dh)
+          nextThumbs[layer.id] = thumbCanvas.toDataURL('image/png')
+        }
+
+        const prev = state.layerThumbnails
+        const prevKeys = Object.keys(prev)
+        const nextKeys = Object.keys(nextThumbs)
+        const unchanged =
+          prevKeys.length === nextKeys.length &&
+          nextKeys.every((k) => prev[k] === nextThumbs[k])
+        if (!unchanged) {
+          state.setLayerThumbnails(nextThumbs)
+        }
+      }, 100)
+    }
+
+    function sampleLogicalPixels(
+      useComposite: boolean,
+      activeLayerId: string,
+      w: number,
+      h: number,
+    ): Uint8ClampedArray {
+      const temp = document.createElement('canvas')
+      temp.width = w
+      temp.height = h
+      const ctx = temp.getContext('2d')
+      if (!ctx) {
+        temp.width = 0
+        temp.height = 0
+        return new Uint8ClampedArray(w * h * 4)
+      }
+
+      if (useComposite) {
+        ctx.fillStyle = '#ffffff'
+        ctx.fillRect(0, 0, w, h)
+        if (committedCanvasRef.current) {
+          ctx.drawImage(committedCanvasRef.current, 0, 0, w, h)
+        }
+      } else {
+        const layerCanvas = layerCanvasesRef.current.get(activeLayerId)
+        if (layerCanvas) {
+          ctx.drawImage(layerCanvas, 0, 0, w, h)
+        }
+      }
+
+      const data = new Uint8ClampedArray(ctx.getImageData(0, 0, w, h).data)
+      temp.width = 0
+      temp.height = 0
+      return data
+    }
+
+    function buildClipMaskForSelection(
+      sel: SelectionState,
+      w: number,
+      h: number,
+    ): Uint8Array {
+      const out = new Uint8Array(w * h)
+      if (sel.mask) {
+        const m = sel.mask
+        for (let row = 0; row < m.height; row++) {
+          const gy = m.y + row
+          if (gy < 0 || gy >= h) continue
+          for (let col = 0; col < m.width; col++) {
+            const gx = m.x + col
+            if (gx < 0 || gx >= w) continue
+            if (m.data[row * m.width + col] > 0) {
+              out[gy * w + gx] = 255
+            }
+          }
+        }
+        return out
+      }
+
+      if (sel.polygon.length < 3) return out
+      const temp = document.createElement('canvas')
+      temp.width = w
+      temp.height = h
+      const ctx = temp.getContext('2d')
+      if (ctx) {
+        ctx.fillStyle = '#ffffff'
+        ctx.beginPath()
+        ctx.moveTo(sel.polygon[0].x, sel.polygon[0].y)
+        for (let i = 1; i < sel.polygon.length; i++) {
+          ctx.lineTo(sel.polygon[i].x, sel.polygon[i].y)
+        }
+        ctx.closePath()
+        ctx.fill()
+        const rgba = ctx.getImageData(0, 0, w, h).data
+        for (let i = 0; i < out.length; i++) {
+          if (rgba[i * 4 + 3] > 0) out[i] = 255
+        }
+      }
+      temp.width = 0
+      temp.height = 0
+      return out
     }
 
     function rebuildLayerBuffersAndComposite() {
@@ -339,6 +476,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       } else {
         compositeAllLayers()
       }
+      scheduleLayerThumbnailsUpdate()
     }
 
     function commitPendingSelectionTransform(): boolean {
@@ -353,6 +491,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         id: makeOpId('transform'),
         layerId: sel.layerId,
         clearPolygon: sel.polygon,
+        clearMask: sel.mask,
         cutoutId: cutout.cutoutId,
         width: cutout.width,
         height: cutout.height,
@@ -428,6 +567,12 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       const layerMap = layerCanvasesRef.current
       const stampMap = stampCacheRef.current
       return () => {
+        window.clearTimeout(thumbTimerRef.current)
+        if (thumbCanvasRef.current) {
+          thumbCanvasRef.current.width = 0
+          thumbCanvasRef.current.height = 0
+          thumbCanvasRef.current = null
+        }
         disposeCanvasMap(baseMap)
         disposeCanvasMap(layerMap)
         disposeCanvasMap(stampMap)
@@ -783,6 +928,107 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         return
       }
 
+      if (store.tool === 'fill') {
+        const w = store.documentWidth
+        const h = store.documentHeight
+        const seedX = Math.floor(canvasPt.x)
+        const seedY = Math.floor(canvasPt.y)
+        if (seedX < 0 || seedX >= w || seedY < 0 || seedY >= h) return
+
+        let clipMask: Uint8Array | null = null
+        if (activeSel) {
+          if (!isIdentityTransform(activeSel.transform)) {
+            commitPendingSelectionTransform()
+            store.clearSelection()
+          } else {
+            clipMask = buildClipMaskForSelection(activeSel, w, h)
+          }
+        }
+
+        const pixels = sampleLogicalPixels(store.sampleAllLayers, activeLayer.id, w, h)
+        const region = computeRegionMask(
+          pixels,
+          w,
+          h,
+          seedX,
+          seedY,
+          store.fillTolerance,
+          true,
+          clipMask,
+        )
+        if (!region || region.count === 0) return
+
+        const fillPixels = buildFillPatchFromMask(
+          region,
+          store.brushConfig.color,
+          store.brushConfig.opacity,
+        )
+        store.commitOp({
+          kind: 'stamp-cutout',
+          id: makeOpId('fill'),
+          layerId: activeLayer.id,
+          cutoutId: makeOpId('fill-patch'),
+          width: region.width,
+          height: region.height,
+          pixels: fillPixels,
+          x: region.x + region.width / 2,
+          y: region.y + region.height / 2,
+          transform: { ...DEFAULT_SELECTION_TRANSFORM },
+        })
+        return
+      }
+
+      if (store.tool === 'wand') {
+        if (activeSel) {
+          commitPendingSelectionTransform()
+          store.clearSelection()
+        }
+        const w = store.documentWidth
+        const h = store.documentHeight
+        const seedX = Math.floor(canvasPt.x)
+        const seedY = Math.floor(canvasPt.y)
+        if (seedX < 0 || seedX >= w || seedY < 0 || seedY >= h) return
+
+        const pixels = sampleLogicalPixels(store.sampleAllLayers, activeLayer.id, w, h)
+        const region = computeRegionMask(
+          pixels,
+          w,
+          h,
+          seedX,
+          seedY,
+          store.wandTolerance,
+          store.wandContiguous,
+          null,
+        )
+        if (!region || region.count === 0) return
+
+        const mask: SelectionMask = {
+          x: region.x,
+          y: region.y,
+          width: region.width,
+          height: region.height,
+          data: region.mask,
+        }
+        const bounds = {
+          x: region.x,
+          y: region.y,
+          width: region.width,
+          height: region.height,
+        }
+        floatingCutoutRef.current = null
+        store.setSelection({
+          polygon: createRectPolygon(bounds),
+          bounds,
+          layerId: activeLayer.id,
+          mode: 'idle',
+          transform: { ...DEFAULT_SELECTION_TRANSFORM },
+          mask,
+          outlinePath: buildMaskOutlinePath(mask),
+        })
+        useWorkspaceStore.getState().setPanelMode('selection', 'normal')
+        return
+      }
+
       // Drawing with brush or eraser commits any pending selection transform first.
       if (activeSel) {
         commitPendingSelectionTransform()
@@ -985,6 +1231,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
             id: makeOpId('clear'),
             layerId: sel.layerId,
             polygon: sel.polygon,
+            clearMask: sel.mask,
           })
           store.clearSelection()
         },
@@ -1021,6 +1268,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
             id: makeOpId('clear'),
             layerId: sel.layerId,
             polygon: sel.polygon,
+            clearMask: sel.mask,
           })
           store.clearSelection()
         },
@@ -1091,6 +1339,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
             sourceLayerId: sel.layerId,
             targetLayerId,
             clearPolygon: sel.polygon,
+            clearMask: sel.mask,
             cutoutId: cutout.cutoutId,
             width: cutout.width,
             height: cutout.height,
@@ -1183,12 +1432,18 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           const ptsAttr = selection.polygon.map((p) => `${p.x},${p.y}`).join(' ')
           const showBox =
             selection.mode !== 'idle' || !isIdentityTransform(selection.transform)
-          return { transformAttr, ptsAttr, showBox, bounds: selection.bounds }
+          return {
+            transformAttr,
+            ptsAttr,
+            outlinePath: selection.outlinePath,
+            showBox,
+            bounds: selection.bounds,
+          }
         })()
       : null
 
     const sizePreview =
-      sizePreviewVisible && tool !== 'select'
+      sizePreviewVisible && (tool === 'brush' || tool === 'eraser')
         ? (() => {
             const activeConfig = tool === 'brush' ? brushConfig : eraserConfig
             const diameter = Math.max(2, activeConfig.size * view.scale)
@@ -1250,8 +1505,17 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
 
               {selectionSvg && (
                 <g transform={selectionSvg.transformAttr}>
-                  <polygon points={selectionSvg.ptsAttr} className={styles.lassoBase} />
-                  <polygon points={selectionSvg.ptsAttr} className={styles.lassoDash} />
+                  {selectionSvg.outlinePath ? (
+                    <>
+                      <path d={selectionSvg.outlinePath} className={styles.lassoBase} />
+                      <path d={selectionSvg.outlinePath} className={styles.lassoDash} />
+                    </>
+                  ) : (
+                    <>
+                      <polygon points={selectionSvg.ptsAttr} className={styles.lassoBase} />
+                      <polygon points={selectionSvg.ptsAttr} className={styles.lassoDash} />
+                    </>
+                  )}
                   {selectionSvg.showBox && (
                     <rect
                       x={selectionSvg.bounds.x}

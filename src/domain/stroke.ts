@@ -1,4 +1,4 @@
-import type { SelectionPoint, SelectionTransform } from './selection'
+import type { SelectionMask, SelectionPoint, SelectionTransform } from './selection'
 
 export interface StrokePoint {
   x: number // canvas space, not screen space
@@ -6,9 +6,16 @@ export interface StrokePoint {
   pressure: number // 0..1, default 0.5 when unsupported
 }
 
-export type Tool = 'brush' | 'eraser' | 'select'
+export type Tool = 'brush' | 'eraser' | 'fill' | 'select' | 'wand'
 
-export type BrushKind = 'pen' | 'sketch' | 'ink' | 'marker' | 'airbrush' | 'pixel'
+export type BrushKind =
+  | 'pen'
+  | 'sharp'
+  | 'sketch'
+  | 'ink'
+  | 'marker'
+  | 'airbrush'
+  | 'pixel'
 
 export interface BrushConfig {
   kind?: BrushKind
@@ -40,6 +47,7 @@ export type ClearPolygonOp = {
   id: string
   layerId: string
   polygon: SelectionPoint[]
+  clearMask?: SelectionMask
 }
 
 export type StampCutoutOp = {
@@ -60,6 +68,7 @@ export type TransformSelectionOp = {
   id: string
   layerId: string
   clearPolygon: SelectionPoint[]
+  clearMask?: SelectionMask
   cutoutId: string
   width: number
   height: number
@@ -75,6 +84,7 @@ export type SeparateLayerOp = {
   sourceLayerId: string
   targetLayerId: string
   clearPolygon: SelectionPoint[]
+  clearMask?: SelectionMask
   cutoutId: string
   width: number
   height: number
@@ -116,6 +126,18 @@ export const DEFAULT_BRUSH_PRESETS: readonly BrushPreset[] = [
       size: 28,
       opacity: 1,
       softness: 0.12,
+      pressureEnabled: true,
+      color: '#000000',
+    },
+  },
+  {
+    id: 'sharp',
+    name: 'Keskin Kalem',
+    config: {
+      kind: 'sharp',
+      size: 6,
+      opacity: 1,
+      softness: 0,
       pressureEnabled: true,
       color: '#000000',
     },

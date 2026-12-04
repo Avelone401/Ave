@@ -140,6 +140,34 @@ function stampDab(
       return
     }
 
+    case 'sharp': {
+      const radius = Math.max(0.5, brush.size * p)
+      const dpr = ctx.getTransform().a || 1
+      const snap = (v: number) => Math.round(v * dpr) / dpr
+      ctx.fillStyle = hexToRgba(brush.color, brush.opacity)
+      if (radius <= 0.6) {
+        const x0 = snap(Math.floor(point.x))
+        const y0 = snap(Math.floor(point.y))
+        const x1 = snap(Math.floor(point.x) + 1)
+        const y1 = snap(Math.floor(point.y) + 1)
+        ctx.fillRect(x0, y0, Math.max(1 / dpr, x1 - x0), Math.max(1 / dpr, y1 - y0))
+        return
+      }
+      const cx = Math.round(point.x)
+      const cy = Math.round(point.y)
+      const rInt = Math.floor(radius)
+      const rSq = radius * radius
+      for (let dy = -rInt; dy <= rInt; dy++) {
+        const span = Math.floor(Math.sqrt(Math.max(0, rSq - dy * dy)))
+        const x0 = snap(cx - span)
+        const x1 = snap(cx + span + 1)
+        const y0 = snap(cy + dy)
+        const y1 = snap(cy + dy + 1)
+        ctx.fillRect(x0, y0, Math.max(1 / dpr, x1 - x0), Math.max(1 / dpr, y1 - y0))
+      }
+      return
+    }
+
     case 'pen':
     default: {
       const radius = Math.max(brush.size * p, 0.25)
@@ -168,6 +196,8 @@ function getDabSpacing(brush: BrushConfig, kind: BrushKind): number {
       return Math.max(brush.size * 0.4, 1)
     case 'sketch':
       return Math.max(brush.size * 0.22, 0.5)
+    case 'sharp':
+      return Math.max(0.5, Math.min(brush.size * 0.15, 1.5))
     case 'pen':
     default:
       return Math.max(brush.size * 0.22, 0.5)

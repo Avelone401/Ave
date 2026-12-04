@@ -22,8 +22,16 @@ export type {
   SelectionTransform,
   SelectionMode,
   CutoutPayload,
+  SelectionMask,
   SelectionState,
 } from './selection'
+export type { RegionMaskResult } from './floodFill'
+export {
+  hexToRgbBytes,
+  computeRegionMask,
+  buildFillPatchFromMask,
+  buildMaskOutlinePath,
+} from './floodFill'
 export {
   DEFAULT_SELECTION_TRANSFORM,
   isIdentityTransform,

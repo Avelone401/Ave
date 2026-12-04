@@ -29,12 +29,22 @@ export type CutoutPayload = {
   originY: number // center y in canvas space
 }
 
+export type SelectionMask = {
+  x: number
+  y: number
+  width: number
+  height: number
+  data: Uint8Array // 0 or 255 per pixel inside [width * height]
+}
+
 export type SelectionState = {
   polygon: SelectionPoint[]
   bounds: SelectionBounds
   layerId: string
   mode: SelectionMode
   transform: SelectionTransform
+  mask?: SelectionMask
+  outlinePath?: string
 }
 
 export const DEFAULT_SELECTION_TRANSFORM: SelectionTransform = {

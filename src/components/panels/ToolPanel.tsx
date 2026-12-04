@@ -35,6 +35,25 @@ function EraserIcon() {
   )
 }
 
+function BucketIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M6.5 3.5L11.5 8.5L7.2 12.8C6.6 13.4 5.6 13.4 5 12.8L2.7 10.5C2.1 9.9 2.1 8.9 2.7 8.3L6.5 3.5Z"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+      <path d="M5 2.5L7.5 5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+      <path
+        d="M12.5 10.2C12.5 10.2 14 11.8 14 12.8C14 13.6 13.3 14.2 12.5 14.2C11.7 14.2 11 13.6 11 12.8C11 11.8 12.5 10.2 12.5 10.2Z"
+        stroke="currentColor"
+        strokeWidth="1.1"
+      />
+    </svg>
+  )
+}
+
 function LassoIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -50,7 +69,26 @@ function LassoIcon() {
   )
 }
 
-/** Left floating tool panel with brush/eraser/selection tools and size slider. */
+function WandIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M2.8 13.2L9.8 6.2"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+      />
+      <path
+        d="M11.5 2V4.5M11.5 7.5V9M8 5.5H9.5M13.5 5.5H14.8M9.3 3.3L10.3 4.3M12.7 6.7L13.7 7.7M13.7 3.3L12.7 4.3"
+        stroke="currentColor"
+        strokeWidth="1.1"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
+/** Left floating tool panel with brush, eraser, bucket fill, lasso, magic wand, and active tool options. */
 export function ToolPanel({ containerRef }: ToolPanelProps) {
   const tool = useDrawingStore((state) => state.tool)
   const setTool = useDrawingStore((state) => state.setTool)
@@ -60,6 +98,15 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
   const setToolSize = useDrawingStore((state) => state.setToolSize)
   const setSizePreviewVisible = useDrawingStore((state) => state.setSizePreviewVisible)
   const flashSizePreview = useDrawingStore((state) => state.flashSizePreview)
+
+  const fillTolerance = useDrawingStore((state) => state.fillTolerance)
+  const wandTolerance = useDrawingStore((state) => state.wandTolerance)
+  const wandContiguous = useDrawingStore((state) => state.wandContiguous)
+  const sampleAllLayers = useDrawingStore((state) => state.sampleAllLayers)
+  const setFillTolerance = useDrawingStore((state) => state.setFillTolerance)
+  const setWandTolerance = useDrawingStore((state) => state.setWandTolerance)
+  const setWandContiguous = useDrawingStore((state) => state.setWandContiguous)
+  const setSampleAllLayers = useDrawingStore((state) => state.setSampleAllLayers)
 
   const isDraggingSliderRef = useRef(false)
   const cleanupDragRef = useRef<(() => void) | null>(null)
@@ -97,6 +144,10 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
     useWorkspaceStore.getState().setPanelMode('brushes', 'normal')
   }
 
+  const isBrushOrEraser = tool === 'brush' || tool === 'eraser'
+  const isFillOrWand = tool === 'fill' || tool === 'wand'
+  const activeTolerance = tool === 'fill' ? fillTolerance : wandTolerance
+
   const compactTools = (
     <div className={styles.compactStack}>
       <button
@@ -121,12 +172,30 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
       </button>
       <button
         type="button"
+        className={`${styles.iconButton} ${tool === 'fill' ? styles.selected : ''}`}
+        onClick={() => setTool('fill')}
+        aria-label="Kova (G)"
+        title="Kova (G)"
+      >
+        <BucketIcon />
+      </button>
+      <button
+        type="button"
         className={`${styles.iconButton} ${tool === 'select' ? styles.selected : ''}`}
         onClick={() => setTool('select')}
         aria-label="Serbest Seçim (S)"
         title="Serbest Seçim (S)"
       >
         <LassoIcon />
+      </button>
+      <button
+        type="button"
+        className={`${styles.iconButton} ${tool === 'wand' ? styles.selected : ''}`}
+        onClick={() => setTool('wand')}
+        aria-label="Benzer Seç (W)"
+        title="Benzer Seç (W)"
+      >
+        <WandIcon />
       </button>
     </div>
   )
@@ -137,6 +206,8 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
       title="Araçlar"
       containerRef={containerRef}
       defaultAnchor="top-left"
+      minWidth={138}
+      maxWidth={220}
       smallContent={compactTools}
     >
       <div className={styles.normalStack}>
@@ -164,6 +235,16 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
 
         <button
           type="button"
+          className={`${styles.toolButton} ${tool === 'fill' ? styles.selected : ''}`}
+          onClick={() => setTool('fill')}
+          title="Kova (G)"
+        >
+          <BucketIcon />
+          <span>Kova</span>
+        </button>
+
+        <button
+          type="button"
           className={`${styles.toolButton} ${tool === 'select' ? styles.selected : ''}`}
           onClick={() => setTool('select')}
           title="Serbest Seçim (S)"
@@ -172,7 +253,17 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
           <span>Seçim</span>
         </button>
 
-        {tool !== 'select' && (
+        <button
+          type="button"
+          className={`${styles.toolButton} ${tool === 'wand' ? styles.selected : ''}`}
+          onClick={() => setTool('wand')}
+          title="Benzer Seç (W)"
+        >
+          <WandIcon />
+          <span>Benzer Seç</span>
+        </button>
+
+        {isBrushOrEraser && (
           <>
             <div className={styles.divider} aria-hidden="true" />
 
@@ -202,6 +293,59 @@ export function ToolPanel({ containerRef }: ToolPanelProps) {
                   }
                 }}
               />
+            </div>
+          </>
+        )}
+
+        {isFillOrWand && (
+          <>
+            <div className={styles.divider} aria-hidden="true" />
+
+            <div className={styles.sizeSection}>
+              <div className={styles.sizeHeader}>
+                <span className={styles.sizeLabel}>Tolerans</span>
+                <span className={styles.sizeValue}>{activeTolerance}</span>
+              </div>
+              <input
+                type="range"
+                className={styles.sizeSlider}
+                min={0}
+                max={100}
+                step={1}
+                value={activeTolerance}
+                aria-label={tool === 'fill' ? 'Kova toleransı' : 'Benzer seç toleransı'}
+                onChange={(event) => {
+                  const val = Number(event.target.value)
+                  if (tool === 'fill') setFillTolerance(val)
+                  else setWandTolerance(val)
+                }}
+              />
+
+              <div className={styles.optionRow}>
+                <span className={styles.sizeLabel}>Referans</span>
+                <button
+                  type="button"
+                  className={`${styles.optionToggle} ${sampleAllLayers ? styles.selected : ''}`}
+                  aria-pressed={sampleAllLayers}
+                  onClick={() => setSampleAllLayers(!sampleAllLayers)}
+                >
+                  {sampleAllLayers ? 'Tümü' : 'Aktif'}
+                </button>
+              </div>
+
+              {tool === 'wand' && (
+                <div className={styles.optionRow}>
+                  <span className={styles.sizeLabel}>Bitişik</span>
+                  <button
+                    type="button"
+                    className={`${styles.optionToggle} ${wandContiguous ? styles.selected : ''}`}
+                    aria-pressed={wandContiguous}
+                    onClick={() => setWandContiguous(!wandContiguous)}
+                  >
+                    {wandContiguous ? 'Açık' : 'Kapalı'}
+                  </button>
+                </div>
+              )}
             </div>
           </>
         )}

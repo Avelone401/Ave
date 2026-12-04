@@ -9,7 +9,7 @@ type InfoDialogProps = {
 }
 
 const SHORTCUTS: Array<[string, string]> = [
-  ['B / E / S', 'Fırça / Silgi / Serbest Seçim'],
+  ['B / E / G / S / W', 'Fırça / Silgi / Kova / Serbest Seçim / Benzer Seç'],
   ['[ / ]', 'Boyutu küçült / büyüt'],
   ['Ctrl + Z / Y', 'Geri Al / İleri Al'],
   ['Ctrl + X / C / V', 'Seçimi Kes / Kopyala / Yapıştır'],

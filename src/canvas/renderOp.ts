@@ -2,10 +2,38 @@ import type {
   CanvasOp,
   CutoutPayload,
   SelectionBounds,
+  SelectionMask,
   SelectionPoint,
   SelectionTransform,
 } from '@/domain'
 import { renderStroke } from './renderStroke'
+
+const maskCanvasCache = new WeakMap<Uint8Array, HTMLCanvasElement>()
+
+function getMaskCanvas(mask: SelectionMask): HTMLCanvasElement {
+  const cached = maskCanvasCache.get(mask.data)
+  if (cached) return cached
+
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, mask.width)
+  canvas.height = Math.max(1, mask.height)
+  const ctx = canvas.getContext('2d')
+  if (ctx && mask.width > 0 && mask.height > 0) {
+    const img = ctx.createImageData(mask.width, mask.height)
+    const rgba = img.data
+    for (let i = 0; i < mask.data.length; i++) {
+      if (mask.data[i] === 0) continue
+      const off = i * 4
+      rgba[off] = 0
+      rgba[off + 1] = 0
+      rgba[off + 2] = 0
+      rgba[off + 3] = mask.data[i]
+    }
+    ctx.putImageData(img, 0, 0)
+  }
+  maskCanvasCache.set(mask.data, canvas)
+  return canvas
+}
 
 function clearPolygon(ctx: CanvasRenderingContext2D, polygon: SelectionPoint[]) {
   if (polygon.length < 3) return
@@ -19,6 +47,22 @@ function clearPolygon(ctx: CanvasRenderingContext2D, polygon: SelectionPoint[]) 
   ctx.closePath()
   ctx.fill()
   ctx.restore()
+}
+
+function clearSelectionRegion(
+  ctx: CanvasRenderingContext2D,
+  polygon: SelectionPoint[],
+  mask?: SelectionMask,
+) {
+  if (mask && mask.width > 0 && mask.height > 0) {
+    const maskCanvas = getMaskCanvas(mask)
+    ctx.save()
+    ctx.globalCompositeOperation = 'destination-out'
+    ctx.drawImage(maskCanvas, mask.x, mask.y, mask.width, mask.height)
+    ctx.restore()
+    return
+  }
+  clearPolygon(ctx, polygon)
 }
 
 function getStampCanvas(
@@ -73,8 +117,9 @@ export function renderCutoutPreview(
   clearPoly: SelectionPoint[],
   cutout: CutoutPayload,
   transform: SelectionTransform,
+  clearMask?: SelectionMask,
 ) {
-  clearPolygon(ctx, clearPoly)
+  clearSelectionRegion(ctx, clearPoly, clearMask)
   drawCutoutTransformed(
     ctx,
     stampCache,
@@ -97,7 +142,9 @@ export function renderLayerOp(
       return
 
     case 'clear-polygon':
-      if (op.layerId === layerId) clearPolygon(ctx, op.polygon)
+      if (op.layerId === layerId) {
+        clearSelectionRegion(ctx, op.polygon, op.clearMask)
+      }
       return
 
     case 'stamp-cutout':
@@ -108,7 +155,7 @@ export function renderLayerOp(
 
     case 'transform-selection':
       if (op.layerId === layerId) {
-        clearPolygon(ctx, op.clearPolygon)
+        clearSelectionRegion(ctx, op.clearPolygon, op.clearMask)
         drawCutoutTransformed(
           ctx,
           stampCache,
@@ -122,7 +169,7 @@ export function renderLayerOp(
 
     case 'separate-layer':
       if (op.sourceLayerId === layerId) {
-        clearPolygon(ctx, op.clearPolygon)
+        clearSelectionRegion(ctx, op.clearPolygon, op.clearMask)
       }
       if (op.targetLayerId === layerId) {
         drawCutoutTransformed(ctx, stampCache, op, op.x, op.y, op.transform)
@@ -136,6 +183,7 @@ export function extractCutoutFromCanvas(
   dpr: number,
   polygon: SelectionPoint[],
   bounds: SelectionBounds,
+  mask?: SelectionMask,
 ): CutoutPayload {
   const w = Math.max(1, Math.ceil(bounds.width))
   const h = Math.max(1, Math.ceil(bounds.height))
@@ -143,7 +191,7 @@ export function extractCutoutFromCanvas(
   const originX = bounds.x + w / 2
   const originY = bounds.y + h / 2
 
-  if (!layerCanvas || polygon.length < 3) {
+  if (!layerCanvas || (!mask && polygon.length < 3)) {
     return {
       cutoutId,
       width: w,
@@ -170,13 +218,15 @@ export function extractCutoutFromCanvas(
   }
 
   ctx.save()
-  ctx.beginPath()
-  ctx.moveTo(polygon[0].x - bounds.x, polygon[0].y - bounds.y)
-  for (let i = 1; i < polygon.length; i++) {
-    ctx.lineTo(polygon[i].x - bounds.x, polygon[i].y - bounds.y)
+  if (!mask) {
+    ctx.beginPath()
+    ctx.moveTo(polygon[0].x - bounds.x, polygon[0].y - bounds.y)
+    for (let i = 1; i < polygon.length; i++) {
+      ctx.lineTo(polygon[i].x - bounds.x, polygon[i].y - bounds.y)
+    }
+    ctx.closePath()
+    ctx.clip()
   }
-  ctx.closePath()
-  ctx.clip()
   ctx.drawImage(
     layerCanvas,
     bounds.x * dpr,
@@ -191,6 +241,32 @@ export function extractCutoutFromCanvas(
   ctx.restore()
 
   const pixels = new Uint8ClampedArray(ctx.getImageData(0, 0, w, h).data)
+  if (mask) {
+    const minRow = 0
+    const minCol = 0
+    const bx = Math.round(bounds.x)
+    const by = Math.round(bounds.y)
+    for (let row = minRow; row < h; row++) {
+      const mRow = by + row - mask.y
+      for (let col = minCol; col < w; col++) {
+        const mCol = bx + col - mask.x
+        const inside =
+          mRow >= 0 &&
+          mRow < mask.height &&
+          mCol >= 0 &&
+          mCol < mask.width &&
+          mask.data[mRow * mask.width + mCol] > 0
+        if (!inside) {
+          const off = (row * w + col) * 4
+          pixels[off] = 0
+          pixels[off + 1] = 0
+          pixels[off + 2] = 0
+          pixels[off + 3] = 0
+        }
+      }
+    }
+  }
+
   temp.width = 0
   temp.height = 0
 

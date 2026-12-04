@@ -10,6 +10,18 @@ type BrushPanelProps = {
 
 function PresetPreviewIcon({ kind }: { kind: BrushKind }) {
   switch (kind) {
+    case 'sharp':
+      return (
+        <svg width="24" height="12" viewBox="0 0 24 12" fill="none" aria-hidden="true">
+          <path
+            d="M2 7.5L8 4.5L15.5 7.5L22 4"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="butt"
+            strokeLinejoin="miter"
+          />
+        </svg>
+      )
     case 'sketch':
       return (
         <svg width="24" height="12" viewBox="0 0 24 12" fill="none" aria-hidden="true">
@@ -121,6 +133,8 @@ export function BrushPanel({ containerRef }: BrushPanelProps) {
       title="Fırçalar"
       containerRef={containerRef}
       defaultAnchor="top-left"
+      minWidth={170}
+      maxWidth={260}
       smallContent={smallContent}
     >
       <div className={styles.content}>
@@ -141,7 +155,7 @@ export function BrushPanel({ containerRef }: BrushPanelProps) {
           })}
         </div>
 
-        {tool !== 'select' && (
+        {(tool === 'brush' || tool === 'eraser') && (
           <>
             <div className={styles.divider} aria-hidden="true" />
 

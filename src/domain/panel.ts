@@ -8,6 +8,8 @@ export type PanelConfig = {
   mode: PanelMode
   x: number
   y: number
+  width?: number
+  height?: number
 }
 
 export const DEFAULT_PANELS: Record<PanelId, PanelConfig> = {
@@ -51,7 +53,7 @@ export const DEFAULT_PANELS: Record<PanelId, PanelConfig> = {
     title: 'Fırçalar',
     mode: 'normal',
     x: 16,
-    y: 228,
+    y: 340,
   },
 }
 

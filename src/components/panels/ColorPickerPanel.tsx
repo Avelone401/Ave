@@ -203,9 +203,11 @@ export function ColorPickerPanel({ containerRef }: ColorPickerPanelProps) {
 
   function getLocalPoint(clientX: number, clientY: number) {
     const rect = canvasRef.current!.getBoundingClientRect()
+    const scaleX = rect.width > 0 ? WHEEL_SIZE / rect.width : 1
+    const scaleY = rect.height > 0 ? WHEEL_SIZE / rect.height : 1
     return {
-      x: clientX - rect.left,
-      y: clientY - rect.top,
+      x: (clientX - rect.left) * scaleX,
+      y: (clientY - rect.top) * scaleY,
     }
   }
 
@@ -272,6 +274,8 @@ export function ColorPickerPanel({ containerRef }: ColorPickerPanelProps) {
       title="Renk"
       containerRef={containerRef}
       defaultAnchor="bottom-right"
+      minWidth={214}
+      maxWidth={320}
       smallContent={compactSwatch}
     >
       <div className={styles.content}>

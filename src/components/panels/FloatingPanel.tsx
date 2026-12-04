@@ -11,6 +11,11 @@ type FloatingPanelProps = {
   containerRef: RefObject<HTMLDivElement | null>
   orientation?: 'vertical' | 'horizontal'
   defaultAnchor?: 'top-left' | 'bottom-center' | 'top-right' | 'bottom-right'
+  minWidth?: number
+  maxWidth?: number
+  minHeight?: number
+  maxHeight?: number
+  resizable?: boolean
   smallContent?: ReactNode
   children: ReactNode
 }
@@ -25,26 +30,49 @@ type DragSession = {
   maxY: number
 }
 
+type ResizeEdge = 'left' | 'right' | 'bottom' | 'bottom-right'
+
+type ResizeSession = {
+  pointerId: number
+  edge: ResizeEdge
+  startClientX: number
+  startClientY: number
+  originX: number
+  originY: number
+  originWidth: number
+  originHeight: number
+  wasAutoPositioned: boolean
+  containerWidth: number
+  containerHeight: number
+}
+
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value))
 }
 
-/** Draggable floating panel implementing Normal -> Small -> Hidden (no close X). */
+/** Draggable & optionally resizable floating panel (Normal -> Small -> Hidden, no close X). */
 export function FloatingPanel({
   id,
   title,
   containerRef,
   orientation = 'vertical',
   defaultAnchor = 'top-left',
+  minWidth = 140,
+  maxWidth = 340,
+  minHeight,
+  maxHeight,
+  resizable = orientation === 'vertical',
   smallContent,
   children,
 }: FloatingPanelProps) {
   const panel = useWorkspaceStore((state) => state.panels[id])
   const cyclePanelMode = useWorkspaceStore((state) => state.cyclePanelMode)
   const movePanel = useWorkspaceStore((state) => state.movePanel)
+  const resizePanel = useWorkspaceStore((state) => state.resizePanel)
 
   const panelRef = useRef<HTMLElement>(null)
   const dragRef = useRef<DragSession | null>(null)
+  const resizeRef = useRef<ResizeSession | null>(null)
   const [isDimmed, setIsDimmed] = useState(false)
   const [isHovered, setIsHovered] = useState(false)
 
@@ -68,6 +96,9 @@ export function FloatingPanel({
   }
 
   const isSmall = panel.mode === 'small'
+  const canResize = resizable && !isSmall
+  const canResizeHeight =
+    canResize && minHeight !== undefined && maxHeight !== undefined
   const isAutoPositioned = panel.x < 0 || panel.y < 0
   const anchorClass = isAutoPositioned
     ? defaultAnchor === 'bottom-center'
@@ -121,11 +152,102 @@ export function FloatingPanel({
     dragRef.current = null
   }
 
+  function handleResizePointerDown(
+    edge: ResizeEdge,
+    event: React.PointerEvent<HTMLDivElement>,
+  ) {
+    if (event.button !== 0 || !canResize) return
+    event.stopPropagation()
+
+    const panelEl = panelRef.current
+    const containerEl = containerRef.current
+    if (!panelEl || !containerEl) return
+
+    const panelRect = panelEl.getBoundingClientRect()
+    const containerRect = containerEl.getBoundingClientRect()
+
+    event.currentTarget.setPointerCapture(event.pointerId)
+    resizeRef.current = {
+      pointerId: event.pointerId,
+      edge,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      originX: panelRect.left - containerRect.left,
+      originY: panelRect.top - containerRect.top,
+      originWidth: panelRect.width,
+      originHeight: panelRect.height,
+      wasAutoPositioned: isAutoPositioned,
+      containerWidth: containerRect.width,
+      containerHeight: containerRect.height,
+    }
+  }
+
+  function handleResizePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+    const session = resizeRef.current
+    if (!session || session.pointerId !== event.pointerId) return
+
+    const dx = event.clientX - session.startClientX
+    const dy = event.clientY - session.startClientY
+
+    let nextWidth = panel.width
+    let nextHeight = panel.height
+
+    if (session.edge === 'left') {
+      const rightEdge = session.originX + session.originWidth
+      const allowedMaxW = Math.min(maxWidth, rightEdge)
+      const clampedW = clamp(session.originWidth - dx, minWidth, Math.max(minWidth, allowedMaxW))
+      nextWidth = clampedW
+      if (!session.wasAutoPositioned) {
+        const nextX = clamp(rightEdge - clampedW, 0, Math.max(0, rightEdge - minWidth))
+        movePanel(id, nextX, session.originY)
+      }
+    } else if (session.edge === 'right' || session.edge === 'bottom-right') {
+      const availableW = session.wasAutoPositioned
+        ? maxWidth
+        : session.containerWidth - session.originX
+      const allowedMaxW = Math.min(maxWidth, Math.max(minWidth, availableW))
+      nextWidth = clamp(session.originWidth + dx, minWidth, allowedMaxW)
+    }
+
+    if (
+      canResizeHeight &&
+      (session.edge === 'bottom' || session.edge === 'bottom-right') &&
+      minHeight !== undefined &&
+      maxHeight !== undefined
+    ) {
+      const allowedMaxH = Math.min(
+        maxHeight,
+        Math.max(minHeight, session.containerHeight - session.originY),
+      )
+      nextHeight = clamp(session.originHeight + dy, minHeight, allowedMaxH)
+    }
+
+    resizePanel(id, nextWidth, nextHeight)
+  }
+
+  function handleResizePointerUp(event: React.PointerEvent<HTMLDivElement>) {
+    if (resizeRef.current?.pointerId !== event.pointerId) return
+    resizeRef.current = null
+  }
+
+  function handleResizeReset() {
+    resizePanel(id, undefined, undefined)
+  }
+
+  const sizeStyle =
+    !isSmall && (panel.width || panel.height)
+      ? {
+          width: panel.width ? `${panel.width}px` : undefined,
+          height: panel.height ? `${panel.height}px` : undefined,
+        }
+      : undefined
+
   const positionStyle = anchorClass
-    ? undefined
+    ? sizeStyle
     : {
         left: `${Math.max(0, panel.x)}px`,
         top: `${Math.max(0, panel.y)}px`,
+        ...sizeStyle,
       }
 
   const rootClassName = [
@@ -199,6 +321,52 @@ export function FloatingPanel({
             <path d="M2 5H8" stroke="currentColor" strokeWidth="1.2" />
           </svg>
         </button>
+      )}
+
+      {canResize && (
+        <>
+          <div
+            className={`${styles.resizeHandle} ${styles.resizeLeft}`}
+            onPointerDown={(event) => handleResizePointerDown('left', event)}
+            onPointerMove={handleResizePointerMove}
+            onPointerUp={handleResizePointerUp}
+            onPointerCancel={handleResizePointerUp}
+            onDoubleClick={handleResizeReset}
+            title="Genişliği ayarla (sıfırlamak için çift tıklayın)"
+          />
+          <div
+            className={`${styles.resizeHandle} ${styles.resizeRight}`}
+            onPointerDown={(event) => handleResizePointerDown('right', event)}
+            onPointerMove={handleResizePointerMove}
+            onPointerUp={handleResizePointerUp}
+            onPointerCancel={handleResizePointerUp}
+            onDoubleClick={handleResizeReset}
+            title="Genişliği ayarla (sıfırlamak için çift tıklayın)"
+          />
+          {canResizeHeight && (
+            <div
+              className={`${styles.resizeHandle} ${styles.resizeBottom}`}
+              onPointerDown={(event) => handleResizePointerDown('bottom', event)}
+              onPointerMove={handleResizePointerMove}
+              onPointerUp={handleResizePointerUp}
+              onPointerCancel={handleResizePointerUp}
+              onDoubleClick={handleResizeReset}
+              title="Yüksekliği ayarla (sıfırlamak için çift tıklayın)"
+            />
+          )}
+          <div
+            className={`${styles.resizeHandle} ${styles.resizeCorner}`}
+            onPointerDown={(event) =>
+              handleResizePointerDown(canResizeHeight ? 'bottom-right' : 'right', event)
+            }
+            onPointerMove={handleResizePointerMove}
+            onPointerUp={handleResizePointerUp}
+            onPointerCancel={handleResizePointerUp}
+            onDoubleClick={handleResizeReset}
+            aria-label={`${title} boyutunu ayarla`}
+            title="Boyutu ayarla (sıfırlamak için çift tıklayın)"
+          />
+        </>
       )}
     </section>
   )

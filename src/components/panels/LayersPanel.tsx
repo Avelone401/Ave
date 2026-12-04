@@ -1,6 +1,6 @@
 import { useState, type RefObject } from 'react'
 import type { BlendMode } from '@/domain'
-import { useDrawingStore } from '@/state'
+import { useDrawingStore, useWorkspaceStore } from '@/state'
 import { FloatingPanel } from './FloatingPanel'
 import styles from './LayersPanel.module.css'
 
@@ -79,6 +79,8 @@ function TrashIcon() {
 export function LayersPanel({ containerRef }: LayersPanelProps) {
   const layers = useDrawingStore((state) => state.layers)
   const activeLayerId = useDrawingStore((state) => state.activeLayerId)
+  const layerThumbnails = useDrawingStore((state) => state.layerThumbnails)
+  const panelHeight = useWorkspaceStore((state) => state.panels.layers.height)
   const setActiveLayer = useDrawingStore((state) => state.setActiveLayer)
   const addLayer = useDrawingStore((state) => state.addLayer)
   const deleteLayer = useDrawingStore((state) => state.deleteLayer)
@@ -135,6 +137,10 @@ export function LayersPanel({ containerRef }: LayersPanelProps) {
       title="Katmanlar"
       containerRef={containerRef}
       defaultAnchor="top-right"
+      minWidth={230}
+      maxWidth={360}
+      minHeight={190}
+      maxHeight={520}
       smallContent={compactContent}
     >
       <div className={styles.content}>
@@ -173,12 +179,17 @@ export function LayersPanel({ containerRef }: LayersPanelProps) {
           </div>
         )}
 
-        <div className={styles.layerList} role="list" aria-label="Katman listesi">
+        <div
+          className={`${styles.layerList} ${panelHeight ? styles.layerListExpanded : ''}`}
+          role="list"
+          aria-label="Katman listesi"
+        >
           {displayLayers.map((layer, displayIdx) => {
             const storeIndex = layers.length - 1 - displayIdx
             const isSelected = layer.id === activeLayerId
             const isEditing = editingId === layer.id
             const isDropTarget = dropIndex === storeIndex && dragIndex !== storeIndex
+            const thumbSrc = layerThumbnails[layer.id] || ''
 
             return (
               <div
@@ -226,6 +237,17 @@ export function LayersPanel({ containerRef }: LayersPanelProps) {
                 >
                   <EyeIcon visible={layer.visible} />
                 </button>
+
+                <div className={styles.layerThumb} aria-hidden="true">
+                  {thumbSrc && (
+                    <img
+                      src={thumbSrc}
+                      alt=""
+                      className={styles.layerThumbImg}
+                      draggable={false}
+                    />
+                  )}
+                </div>
 
                 {isEditing ? (
                   <input
