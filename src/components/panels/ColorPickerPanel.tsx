@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import {
   FIXED_PALETTE_HEX,
   getTriangleVertices,
@@ -24,45 +24,115 @@ type ColorPickerPanelProps = {
 
 type WheelDragMode = 'ring' | 'triangle' | null
 
-function buildHueRingCanvas(): HTMLCanvasElement {
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value))
+}
+
+function disposeCanvas(canvas: HTMLCanvasElement | null) {
+  if (!canvas) return
+  canvas.width = 0
+  canvas.height = 0
+}
+
+function buildHueRingCanvas(pixelSize: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
-  canvas.width = WHEEL_SIZE
-  canvas.height = WHEEL_SIZE
+  canvas.width = pixelSize
+  canvas.height = pixelSize
   const ctx = canvas.getContext('2d')
   if (!ctx) return canvas
 
-  const ringRadius = (OUTER_RADIUS + INNER_RADIUS) / 2
-  const ringWidth = OUTER_RADIUS - INNER_RADIUS
+  const image = ctx.createImageData(pixelSize, pixelSize)
+  const data = image.data
+  const step = WHEEL_SIZE / pixelSize
+  const halfStep = step * 0.5
+  const minR = INNER_RADIUS - halfStep
+  const maxR = OUTER_RADIUS + halfStep
 
-  for (let deg = 0; deg < 360; deg++) {
-    const start = hueDegreesToAngleRad(deg - 0.8)
-    const end = hueDegreesToAngleRad(deg + 0.8)
-    ctx.beginPath()
-    ctx.arc(CENTER, CENTER, ringRadius, start, end)
-    ctx.strokeStyle = hsvToHex({ h: deg, s: 100, v: 100 })
-    ctx.lineWidth = ringWidth
-    ctx.stroke()
+  for (let py = 0; py < pixelSize; py++) {
+    const dy = (py + 0.5) * step - CENTER
+    for (let px = 0; px < pixelSize; px++) {
+      const dx = (px + 0.5) * step - CENTER
+      const dist = Math.hypot(dx, dy)
+      if (dist < minR || dist > maxR) continue
+
+      const covInner = clamp01((dist - minR) / step)
+      const covOuter = clamp01((maxR - dist) / step)
+      const alpha = Math.round(covInner * covOuter * 255)
+      if (alpha === 0) continue
+
+      // Inline HSV(h, 100, 100) -> RGB for zero allocation at HiDPI resolutions
+      const hue = (((Math.atan2(dy, dx) * 180) / Math.PI + 90) % 360 + 360) % 360
+      const sector = hue / 60
+      const f = sector - Math.floor(sector)
+      const q = Math.round(255 * (1 - f))
+      const t = Math.round(255 * f)
+      let r = 0
+      let g = 0
+      let b = 0
+      switch (Math.floor(sector) % 6) {
+        case 0:
+          r = 255
+          g = t
+          b = 0
+          break
+        case 1:
+          r = q
+          g = 255
+          b = 0
+          break
+        case 2:
+          r = 0
+          g = 255
+          b = t
+          break
+        case 3:
+          r = 0
+          g = q
+          b = 255
+          break
+        case 4:
+          r = t
+          g = 0
+          b = 255
+          break
+        case 5:
+          r = 255
+          g = 0
+          b = q
+          break
+      }
+
+      const idx = (py * pixelSize + px) * 4
+      data[idx] = r
+      data[idx + 1] = g
+      data[idx + 2] = b
+      data[idx + 3] = alpha
+    }
   }
 
+  ctx.putImageData(image, 0, 0)
   return canvas
 }
 
-function buildTriangleCanvas(hueDeg: number): HTMLCanvasElement {
+function buildTriangleCanvas(hueDeg: number, pixelSize: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
-  canvas.width = WHEEL_SIZE
-  canvas.height = WHEEL_SIZE
+  canvas.width = pixelSize
+  canvas.height = pixelSize
   const ctx = canvas.getContext('2d')
   if (!ctx) return canvas
 
   const vertices = getTriangleVertices(CENTER, CENTER, TRIANGLE_RADIUS, hueDeg)
   const { hue, white, black } = vertices
+  const invStep = pixelSize / WHEEL_SIZE
+  const step = WHEEL_SIZE / pixelSize
+  const halfStep = step * 0.5
 
-  const minX = Math.max(0, Math.floor(Math.min(hue.x, white.x, black.x)))
-  const maxX = Math.min(WHEEL_SIZE - 1, Math.ceil(Math.max(hue.x, white.x, black.x)))
-  const minY = Math.max(0, Math.floor(Math.min(hue.y, white.y, black.y)))
-  const maxY = Math.min(WHEEL_SIZE - 1, Math.ceil(Math.max(hue.y, white.y, black.y)))
+  const minPxX = Math.max(0, Math.floor(Math.min(hue.x, white.x, black.x) * invStep) - 2)
+  const maxPxX = Math.min(pixelSize - 1, Math.ceil(Math.max(hue.x, white.x, black.x) * invStep) + 2)
+  const minPxY = Math.max(0, Math.floor(Math.min(hue.y, white.y, black.y) * invStep) - 2)
+  const maxPxY = Math.min(pixelSize - 1, Math.ceil(Math.max(hue.y, white.y, black.y) * invStep) + 2)
 
-  const image = ctx.createImageData(WHEEL_SIZE, WHEEL_SIZE)
+  const image = ctx.createImageData(pixelSize, pixelSize)
   const data = image.data
 
   const v0x = white.x - hue.x
@@ -70,17 +140,32 @@ function buildTriangleCanvas(hueDeg: number): HTMLCanvasElement {
   const v1x = black.x - hue.x
   const v1y = black.y - hue.y
   const denom = v0x * v1y - v1x * v0y
+  const absDenom = Math.abs(denom)
 
-  if (Math.abs(denom) > 1e-6) {
-    for (let y = minY; y <= maxY; y++) {
-      for (let x = minX; x <= maxX; x++) {
-        const v2x = x + 0.5 - hue.x
-        const v2y = y + 0.5 - hue.y
+  if (absDenom > 1e-6) {
+    const lenAB = Math.max(1e-6, Math.hypot(white.x - hue.x, white.y - hue.y))
+    const lenBC = Math.max(1e-6, Math.hypot(black.x - white.x, black.y - white.y))
+    const lenCA = Math.max(1e-6, Math.hypot(hue.x - black.x, hue.y - black.y))
+
+    for (let py = minPxY; py <= maxPxY; py++) {
+      const ly = (py + 0.5) * step
+      const v2y = ly - hue.y
+      for (let px = minPxX; px <= maxPxX; px++) {
+        const lx = (px + 0.5) * step
+        const v2x = lx - hue.x
         const wB = (v2x * v1y - v1x * v2y) / denom
         const wC = (v0x * v2y - v2x * v0y) / denom
         const wA = 1 - wB - wC
 
-        if (wA < -0.02 || wB < -0.02 || wC < -0.02) continue
+        const dA = (wA * absDenom) / lenBC
+        const dB = (wB * absDenom) / lenCA
+        const dC = (wC * absDenom) / lenAB
+        const dMin = Math.min(dA, dB, dC)
+        if (dMin <= -halfStep) continue
+
+        const cov = clamp01((dMin + halfStep) / step)
+        const alpha = Math.round(cov * 255)
+        if (alpha === 0) continue
 
         const cwA = Math.max(0, wA)
         const cwB = Math.max(0, wB)
@@ -89,11 +174,11 @@ function buildTriangleCanvas(hueDeg: number): HTMLCanvasElement {
         const s = sumAB <= 1e-6 ? 0 : Math.min(100, Math.max(0, (cwA / sumAB) * 100))
         const { r, g, b } = hsvToRgb({ h: hueDeg, s, v })
 
-        const idx = (y * WHEEL_SIZE + x) * 4
+        const idx = (py * pixelSize + px) * 4
         data[idx] = r
         data[idx + 1] = g
         data[idx + 2] = b
-        data[idx + 3] = 255
+        data[idx + 3] = alpha
       }
     }
   }
@@ -113,10 +198,15 @@ export function ColorPickerPanel({ containerRef }: ColorPickerPanelProps) {
   const panelMode = useWorkspaceStoreMode()
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const ringCacheRef = useRef<HTMLCanvasElement | null>(null)
-  const triangleCacheRef = useRef<{ hue: number; canvas: HTMLCanvasElement } | null>(null)
+  const ringCacheRef = useRef<{ size: number; canvas: HTMLCanvasElement } | null>(null)
+  const triangleCacheRef = useRef<{
+    hue: number
+    size: number
+    canvas: HTMLCanvasElement
+  } | null>(null)
   const dragModeRef = useRef<WheelDragMode>(null)
   const dragPointerIdRef = useRef<number | null>(null)
+  const [cssSize, setCssSize] = useState(196)
 
   const currentHex = hsvToHex(currentColor)
   const originalHex = hsvToHex(originalColor)
@@ -125,81 +215,128 @@ export function ColorPickerPanel({ containerRef }: ColorPickerPanelProps) {
     if (panelMode !== 'normal') return
     const canvas = canvasRef.current
     if (!canvas) return
+    const updateSize = () => {
+      const rect = canvas.getBoundingClientRect()
+      if (rect.width > 0) {
+        const rounded = Math.round(rect.width)
+        setCssSize((prev) => (Math.abs(prev - rounded) >= 2 ? rounded : prev))
+      }
+    }
+    updateSize()
+    const observer = new ResizeObserver(updateSize)
+    observer.observe(canvas)
+    return () => observer.disconnect()
+  }, [panelMode])
+
+  useEffect(() => {
+    return () => {
+      disposeCanvas(ringCacheRef.current?.canvas ?? null)
+      ringCacheRef.current = null
+      disposeCanvas(triangleCacheRef.current?.canvas ?? null)
+      triangleCacheRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    if (panelMode !== 'normal') return
+    const canvas = canvasRef.current
+    if (!canvas) return
 
     const dpr = window.devicePixelRatio || 1
-    const targetSize = WHEEL_SIZE * dpr
-    if (canvas.width !== targetSize || canvas.height !== targetSize) {
-      canvas.width = targetSize
-      canvas.height = targetSize
+    const supersample = Math.max(dpr, 2)
+    const backingSize = Math.min(768, Math.max(256, Math.round(cssSize * supersample)))
+    if (canvas.width !== backingSize || canvas.height !== backingSize) {
+      canvas.width = backingSize
+      canvas.height = backingSize
     }
 
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
-    if (!ringCacheRef.current) {
-      ringCacheRef.current = buildHueRingCanvas()
+    if (!ringCacheRef.current || ringCacheRef.current.size !== backingSize) {
+      disposeCanvas(ringCacheRef.current?.canvas ?? null)
+      ringCacheRef.current = {
+        size: backingSize,
+        canvas: buildHueRingCanvas(backingSize),
+      }
     }
-    if (!triangleCacheRef.current || triangleCacheRef.current.hue !== currentColor.h) {
+    if (
+      !triangleCacheRef.current ||
+      triangleCacheRef.current.hue !== currentColor.h ||
+      triangleCacheRef.current.size !== backingSize
+    ) {
+      disposeCanvas(triangleCacheRef.current?.canvas ?? null)
       triangleCacheRef.current = {
         hue: currentColor.h,
-        canvas: buildTriangleCanvas(currentColor.h),
+        size: backingSize,
+        canvas: buildTriangleCanvas(currentColor.h, backingSize),
       }
     }
 
+    const scale = backingSize / WHEEL_SIZE
     ctx.save()
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, WHEEL_SIZE, WHEEL_SIZE)
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, backingSize, backingSize)
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
 
-    ctx.drawImage(ringCacheRef.current, 0, 0, WHEEL_SIZE, WHEEL_SIZE)
+    ctx.drawImage(ringCacheRef.current.canvas, 0, 0, backingSize, backingSize)
+    ctx.drawImage(triangleCacheRef.current.canvas, 0, 0, backingSize, backingSize)
+
+    ctx.setTransform(scale, 0, 0, scale, 0, 0)
 
     const vertices = getTriangleVertices(CENTER, CENTER, TRIANGLE_RADIUS, currentColor.h)
-    ctx.save()
-    ctx.beginPath()
-    ctx.moveTo(vertices.hue.x, vertices.hue.y)
-    ctx.lineTo(vertices.white.x, vertices.white.y)
-    ctx.lineTo(vertices.black.x, vertices.black.y)
-    ctx.closePath()
-    ctx.clip()
-    ctx.drawImage(triangleCacheRef.current.canvas, 0, 0, WHEEL_SIZE, WHEEL_SIZE)
-    ctx.restore()
 
-    // Crisp outer ring & triangle hairlines
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)'
-    ctx.lineWidth = 1
+    // Crisp outer ring, inner ring & SV triangle perimeter hairlines
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.24)'
+    ctx.lineWidth = 0.75
     ctx.beginPath()
     ctx.arc(CENTER, CENTER, OUTER_RADIUS, 0, Math.PI * 2)
     ctx.stroke()
     ctx.beginPath()
     ctx.arc(CENTER, CENTER, INNER_RADIUS, 0, Math.PI * 2)
     ctx.stroke()
+    ctx.beginPath()
+    ctx.moveTo(vertices.hue.x, vertices.hue.y)
+    ctx.lineTo(vertices.white.x, vertices.white.y)
+    ctx.lineTo(vertices.black.x, vertices.black.y)
+    ctx.closePath()
+    ctx.stroke()
+
+    const drawReticle = (rx: number, ry: number) => {
+      ctx.beginPath()
+      ctx.arc(rx, ry, 5.6, 0, Math.PI * 2)
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)'
+      ctx.lineWidth = 0.9
+      ctx.stroke()
+
+      ctx.beginPath()
+      ctx.arc(rx, ry, 4.6, 0, Math.PI * 2)
+      ctx.strokeStyle = '#ffffff'
+      ctx.lineWidth = 1.6
+      ctx.stroke()
+
+      ctx.beginPath()
+      ctx.arc(rx, ry, 3.7, 0, Math.PI * 2)
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)'
+      ctx.lineWidth = 0.7
+      ctx.stroke()
+    }
 
     // Hue ring marker
     const hueAngle = hueDegreesToAngleRad(currentColor.h)
     const ringMid = (OUTER_RADIUS + INNER_RADIUS) / 2
-    const hueX = CENTER + ringMid * Math.cos(hueAngle)
-    const hueY = CENTER + ringMid * Math.sin(hueAngle)
-    ctx.beginPath()
-    ctx.arc(hueX, hueY, 5, 0, Math.PI * 2)
-    ctx.strokeStyle = '#ffffff'
-    ctx.lineWidth = 2
-    ctx.stroke()
-    ctx.strokeStyle = '#232323'
-    ctx.lineWidth = 1
-    ctx.stroke()
+    drawReticle(
+      CENTER + ringMid * Math.cos(hueAngle),
+      CENTER + ringMid * Math.sin(hueAngle),
+    )
 
     // SV triangle marker
     const svPoint = svToPointInTriangle(currentColor.s, currentColor.v, vertices)
-    ctx.beginPath()
-    ctx.arc(svPoint.x, svPoint.y, 5, 0, Math.PI * 2)
-    ctx.strokeStyle = '#ffffff'
-    ctx.lineWidth = 2
-    ctx.stroke()
-    ctx.strokeStyle = '#232323'
-    ctx.lineWidth = 1
-    ctx.stroke()
+    drawReticle(svPoint.x, svPoint.y)
 
     ctx.restore()
-  }, [currentColor.h, currentColor.s, currentColor.v, panelMode])
+  }, [currentColor.h, currentColor.s, currentColor.v, panelMode, cssSize])
 
   function getLocalPoint(clientX: number, clientY: number) {
     const rect = canvasRef.current!.getBoundingClientRect()
