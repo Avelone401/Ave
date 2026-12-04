@@ -61,9 +61,18 @@ export function perceptualColorDistance(
   return Math.max(colorDist, maxChannel * 0.85, da)
 }
 
+const SRGB_TO_LINEAR_LUT = (() => {
+  const lut = new Float32Array(256)
+  for (let i = 0; i < 256; i++) {
+    const c = i / 255
+    lut[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+  }
+  return lut
+})()
+
 function srgbByteToLinear(byte: number): number {
-  const c = byte / 255
-  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+  const idx = byte < 0 ? 0 : byte > 255 ? 255 : Math.round(byte)
+  return SRGB_TO_LINEAR_LUT[idx]
 }
 
 /** Converts sRGB bytes `[0..255]` into OKLab `[L, a, b]` coordinates. */
@@ -147,6 +156,65 @@ export function hueChromaColorDistance(
     dist = Math.hypot(dL * 0.9, dA * 2.2, dB * 2.2) * 255
   }
   return Math.max(Math.min(255, dist), da)
+}
+
+function computeSobelEdgeAt(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+  idx: number,
+): number {
+  const x = idx % width
+  const y = (idx - x) / width
+  if (x <= 0 || x >= width - 1 || y <= 0 || y >= height - 1) return 0
+
+  const tl = (idx - width - 1) * 4
+  const tc = (idx - width) * 4
+  const tr = (idx - width + 1) * 4
+  const ml = (idx - 1) * 4
+  const mr = (idx + 1) * 4
+  const bl = (idx + width - 1) * 4
+  const bc = (idx + width) * 4
+  const br = (idx + width + 1) * 4
+
+  const gxR = -pixels[tl] + pixels[tr] - 2 * pixels[ml] + 2 * pixels[mr] - pixels[bl] + pixels[br]
+  const gyR = -pixels[tl] - 2 * pixels[tc] - pixels[tr] + pixels[bl] + 2 * pixels[bc] + pixels[br]
+  const gxG =
+    -pixels[tl + 1] +
+    pixels[tr + 1] -
+    2 * pixels[ml + 1] +
+    2 * pixels[mr + 1] -
+    pixels[bl + 1] +
+    pixels[br + 1]
+  const gyG =
+    -pixels[tl + 1] -
+    2 * pixels[tc + 1] -
+    pixels[tr + 1] +
+    pixels[bl + 1] +
+    2 * pixels[bc + 1] +
+    pixels[br + 1]
+  const gxB =
+    -pixels[tl + 2] +
+    pixels[tr + 2] -
+    2 * pixels[ml + 2] +
+    2 * pixels[mr + 2] -
+    pixels[bl + 2] +
+    pixels[br + 2]
+  const gyB =
+    -pixels[tl + 2] -
+    2 * pixels[tc + 2] -
+    pixels[tr + 2] +
+    pixels[bl + 2] +
+    2 * pixels[bc + 2] +
+    pixels[br + 2]
+
+  const mag =
+    Math.sqrt(
+      0.30 * (gxR * gxR + gyR * gyR) +
+        0.52 * (gxG * gxG + gyG * gyG) +
+        0.24 * (gxB * gxB + gyB * gyB),
+    ) * 0.25
+  return mag > 255 ? 255 : mag
 }
 
 function getDistanceFn(mode: WandColorMode | undefined) {
@@ -470,7 +538,7 @@ export function computeRegionMask(
           samplePixels[off + 2],
           samplePixels[off + 3],
         )
-        if (d <= 24) {
+        if (d <= 20) {
           sr += samplePixels[off]
           sg += samplePixels[off + 1]
           sb += samplePixels[off + 2]
@@ -487,69 +555,37 @@ export function computeRegionMask(
     }
   }
 
-  const maxExtendedDelta = maxDelta * 1.25
-  const stepChainLimit = Math.max(6, maxDelta * 0.25)
-  const stepEdgeBarrier = Math.max(14, maxDelta * 0.55)
+  const [, sOa, sOb] = ta > 0 ? rgbToOklab(tr, tg, tb) : [0, 0, 0]
+  const seedChroma = Math.hypot(sOa, sOb)
+  const useNeutralGuard = edgeAware && colorMode !== 'hue' && ta > 0 && seedChroma < 0.028
+
+  const seedDistance = (pixelIdx: number): number => {
+    const off = pixelIdx * 4
+    const r = samplePixels[off]
+    const g = samplePixels[off + 1]
+    const b = samplePixels[off + 2]
+    const a = samplePixels[off + 3]
+    const base = distanceFn(tr, tg, tb, ta, r, g, b, a)
+    if (!useNeutralGuard || a === 0) return base
+    const [, oa, ob] = rgbToOklab(r, g, b)
+    const candChroma = Math.hypot(oa, ob)
+    if (candChroma <= 0.042) return base
+    return Math.min(255, base + (candChroma - 0.028) * 1.9 * 255)
+  }
+
+  const maxExtendedDelta = maxDelta * 1.5
+  const stepFloor = Math.max(4.5, maxDelta * 0.18)
+  const stepHardStop = Math.max(12, maxDelta * 0.48)
+  const gradFloor = Math.max(7, maxDelta * 0.30)
+  const gradHardStop = Math.max(18, maxDelta * 0.72)
+  const maxGeodesicCost = Math.max(12, maxDelta * 1.45)
 
   const matchesSeedOnly = (pixelIdx: number): boolean => {
     if (clipMask && clipMask[pixelIdx] === 0) return false
     const off = pixelIdx * 4
     const a = samplePixels[off + 3]
     if (ta === 0) return a <= maxDelta
-    const dist = distanceFn(
-      tr,
-      tg,
-      tb,
-      ta,
-      samplePixels[off],
-      samplePixels[off + 1],
-      samplePixels[off + 2],
-      a,
-    )
-    return dist <= maxDelta
-  }
-
-  const matchesFromNeighbor = (fromIdx: number, toIdx: number): boolean => {
-    if (clipMask && clipMask[toIdx] === 0) return false
-    const toOff = toIdx * 4
-    const a = samplePixels[toOff + 3]
-    if (ta === 0) return a <= maxDelta
-
-    const distFromSeed = distanceFn(
-      tr,
-      tg,
-      tb,
-      ta,
-      samplePixels[toOff],
-      samplePixels[toOff + 1],
-      samplePixels[toOff + 2],
-      a,
-    )
-
-    if (!edgeAware) {
-      return distFromSeed <= maxDelta
-    }
-
-    const fromOff = fromIdx * 4
-    const stepDist = distanceFn(
-      samplePixels[fromOff],
-      samplePixels[fromOff + 1],
-      samplePixels[fromOff + 2],
-      samplePixels[fromOff + 3],
-      samplePixels[toOff],
-      samplePixels[toOff + 1],
-      samplePixels[toOff + 2],
-      a,
-    )
-
-    if (stepDist > stepEdgeBarrier) {
-      return false
-    }
-
-    return (
-      distFromSeed <= maxDelta ||
-      (distFromSeed <= maxExtendedDelta && stepDist <= stepChainLimit)
-    )
+    return seedDistance(pixelIdx) <= maxDelta
   }
 
   const selected = new Uint8Array(total)
@@ -569,45 +605,96 @@ export function computeRegionMask(
   }
 
   if (contiguous && edgeAware) {
-    if (matchesSeedOnly(seedPixelIdx)) {
-      const queue = new Int32Array(total)
-      let head = 0
-      let tail = 0
-      markPixel(seedPixelIdx, sx, sy)
-      queue[tail++] = seedPixelIdx
+    if (ta === 0) {
+      // Fast alpha-only flood when clicking transparent regions.
+      if (matchesSeedOnly(seedPixelIdx)) {
+        const queue = new Int32Array(total)
+        let head = 0
+        let tail = 0
+        markPixel(seedPixelIdx, sx, sy)
+        queue[tail++] = seedPixelIdx
+        while (head < tail) {
+          const curr = queue[head++]
+          const x = curr % width
+          const y = (curr - x) / width
+          const tryPush = (nb: number, nx: number, ny: number) => {
+            if (!selected[nb] && matchesSeedOnly(nb)) {
+              markPixel(nb, nx, ny)
+              queue[tail++] = nb
+            }
+          }
+          if (x > 0) tryPush(curr - 1, x - 1, y)
+          if (x < width - 1) tryPush(curr + 1, x + 1, y)
+          if (y > 0) tryPush(curr - width, x, y - 1)
+          if (y < height - 1) tryPush(curr + width, x, y + 1)
+        }
+      }
+    } else if (matchesSeedOnly(seedPixelIdx)) {
+      // Geodesic Sobel Dial's bucket queue: glides smoothly over gradients, halts on structural edges.
+      const maxBucket = Math.max(1, Math.ceil(maxGeodesicCost))
+      const buckets: number[][] = Array.from({ length: maxBucket + 1 }, () => [])
+      const bestCost = new Float32Array(total)
+      bestCost.fill(1e9)
+      bestCost[seedPixelIdx] = 0
+      buckets[0].push(seedPixelIdx)
 
-      while (head < tail) {
-        const curr = queue[head++]
-        const x = curr % width
-        const y = (curr - x) / width
+      const tryNeighbor = (curr: number, currCost: number, nb: number) => {
+        if (selected[nb]) return
+        if (clipMask && clipMask[nb] === 0) return
+        const nbOff = nb * 4
+        const nbA = samplePixels[nbOff + 3]
+        if (nbA === 0) return
 
-        if (x > 0) {
-          const left = curr - 1
-          if (!selected[left] && matchesFromNeighbor(curr, left)) {
-            markPixel(left, x - 1, y)
-            queue[tail++] = left
-          }
+        const dSeed = seedDistance(nb)
+        if (dSeed > maxExtendedDelta) return
+
+        const curOff = curr * 4
+        const stepDist = distanceFn(
+          samplePixels[curOff],
+          samplePixels[curOff + 1],
+          samplePixels[curOff + 2],
+          samplePixels[curOff + 3],
+          samplePixels[nbOff],
+          samplePixels[nbOff + 1],
+          samplePixels[nbOff + 2],
+          nbA,
+        )
+        if (stepDist > stepHardStop) return
+
+        const gradNb = stepDist > stepFloor * 0.55
+          ? computeSobelEdgeAt(samplePixels, width, height, nb)
+          : 0
+        if (gradNb > gradHardStop && stepDist > stepFloor && dSeed > maxDelta * 0.4) {
+          return
         }
-        if (x < width - 1) {
-          const right = curr + 1
-          if (!selected[right] && matchesFromNeighbor(curr, right)) {
-            markPixel(right, x + 1, y)
-            queue[tail++] = right
-          }
+
+        const gradPen =
+          gradNb > gradFloor && stepDist > stepFloor * 0.55 ? (gradNb - gradFloor) * 1.1 : 0
+        const stepPen = stepDist > stepFloor ? (stepDist - stepFloor) * 0.85 : 0
+        const seedPen = dSeed > maxDelta * 0.88 ? (dSeed - maxDelta * 0.88) * 0.5 : 0
+        const nextCost = currCost + gradPen + stepPen + seedPen
+
+        if (nextCost <= maxGeodesicCost && nextCost < bestCost[nb]) {
+          bestCost[nb] = nextCost
+          const bIdx = Math.min(maxBucket, Math.floor(nextCost))
+          buckets[bIdx].push(nb)
         }
-        if (y > 0) {
-          const up = curr - width
-          if (!selected[up] && matchesFromNeighbor(curr, up)) {
-            markPixel(up, x, y - 1)
-            queue[tail++] = up
-          }
-        }
-        if (y < height - 1) {
-          const down = curr + width
-          if (!selected[down] && matchesFromNeighbor(curr, down)) {
-            markPixel(down, x, y + 1)
-            queue[tail++] = down
-          }
+      }
+
+      for (let b = 0; b <= maxBucket; b++) {
+        const list = buckets[b]
+        while (list.length > 0) {
+          const curr = list.pop()!
+          if (selected[curr]) continue
+          const x = curr % width
+          const y = (curr - x) / width
+          markPixel(curr, x, y)
+          const currCost = bestCost[curr]
+
+          if (x > 0) tryNeighbor(curr, currCost, curr - 1)
+          if (x < width - 1) tryNeighbor(curr, currCost, curr + 1)
+          if (y > 0) tryNeighbor(curr, currCost, curr - width)
+          if (y < height - 1) tryNeighbor(curr, currCost, curr + width)
         }
       }
     }

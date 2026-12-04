@@ -1830,7 +1830,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           const h = state.documentHeight
           const orig = sampleLogicalPixels(false, activeLayer.id, w, h)
           const { pixels: cleaned, removedCount } = removeBackgroundBorderSeeds(orig, w, h, {
-            tolerance: Math.max(18, state.wandTolerance + 6),
+            tolerance: state.wandTolerance + 9,
             defringeRadius: 2,
             denoise: true,
           })
