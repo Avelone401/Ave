@@ -28,26 +28,45 @@ export default function App() {
     let hydrated = false
     let saveTimer: number | undefined
 
+    function buildSnapshotJson(): string {
+      const ws = useWorkspaceStore.getState()
+      const ds = useDrawingStore.getState()
+      const hs = useHomeStore.getState()
+      const snapshot: WorkspaceSnapshot = {
+        panels: ws.panels,
+        focusMode: ws.focusMode,
+        currentColor: ds.currentColor,
+        originalColor: ds.originalColor,
+        activeBrushId: ds.activeBrushId,
+        lastNewDocument: hs.lastNewDocument ?? undefined,
+        favoriteEffectIds: ws.favoriteEffectIds,
+        recentEffectIds: ws.recentEffectIds,
+        effectsStudioLayout: ws.effectsStudioLayout,
+      }
+      return JSON.stringify(snapshot)
+    }
+
+    function flushPersist() {
+      if (!hydrated) return
+      window.clearTimeout(saveTimer)
+      saveTimer = undefined
+      void saveWorkspaceState(buildSnapshotJson()).catch(() => {
+        // Non-fatal: persistence retry happens on the next layout or colour change.
+      })
+    }
+
     function schedulePersist() {
       if (!hydrated) return
       window.clearTimeout(saveTimer)
-      saveTimer = window.setTimeout(() => {
-        const ws = useWorkspaceStore.getState()
-        const ds = useDrawingStore.getState()
-        const hs = useHomeStore.getState()
-        const snapshot: WorkspaceSnapshot = {
-          panels: ws.panels,
-          focusMode: ws.focusMode,
-          currentColor: ds.currentColor,
-          originalColor: ds.originalColor,
-          activeBrushId: ds.activeBrushId,
-          lastNewDocument: hs.lastNewDocument ?? undefined,
-        }
-        void saveWorkspaceState(JSON.stringify(snapshot)).catch(() => {
-          // Non-fatal: persistence retry happens on the next layout or colour change.
-        })
-      }, 300)
+      saveTimer = window.setTimeout(flushPersist, 300)
     }
+
+    function handlePageHide() {
+      if (saveTimer !== undefined) {
+        flushPersist()
+      }
+    }
+    window.addEventListener('pagehide', handlePageHide)
 
     const loadRecents = loadRecentFilesJson()
       .then((raw) => {
@@ -137,7 +156,13 @@ export default function App() {
     })
 
     const unsubWorkspace = useWorkspaceStore.subscribe((state, prevState) => {
-      if (state.panels === prevState.panels && state.focusMode === prevState.focusMode) {
+      if (
+        state.panels === prevState.panels &&
+        state.focusMode === prevState.focusMode &&
+        state.favoriteEffectIds === prevState.favoriteEffectIds &&
+        state.recentEffectIds === prevState.recentEffectIds &&
+        state.effectsStudioLayout === prevState.effectsStudioLayout
+      ) {
         return
       }
       schedulePersist()
@@ -169,6 +194,7 @@ export default function App() {
     })
 
     return () => {
+      window.removeEventListener('pagehide', handlePageHide)
       window.clearTimeout(saveTimer)
       unsubWorkspace()
       unsubDrawing()

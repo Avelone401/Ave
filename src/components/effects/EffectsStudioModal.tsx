@@ -26,14 +26,19 @@ import {
   type LastAppliedEffect,
 } from '@/domain'
 import { getGmicEngineStatus } from '@/platform/files'
-import { useDrawingStore } from '@/state'
+import { useDrawingStore, useWorkspaceStore } from '@/state'
 import styles from './EffectsStudioModal.module.css'
 
 type ViewMode = 'split' | 'after' | 'before'
+type CollectionMode = 'catalog' | 'favorites' | 'recent'
+type StudioDragTarget = 'sidebar' | 'inspector' | 'categories' | 'modal'
 
 const MIN_ZOOM = 0.25
 const MAX_ZOOM = 8.0
 const ZOOM_STEP_FACTOR = 1.2
+const DEFAULT_SIDEBAR_WIDTH = 264
+const DEFAULT_INSPECTOR_WIDTH = 256
+const DEFAULT_CATEGORY_HEIGHT = 92
 
 type EffectsStudioModalProps = {
   open: boolean
@@ -79,8 +84,17 @@ export function EffectsStudioModal({
   const layerThumbnails = useDrawingStore((s) => s.layerThumbnails)
   const setActiveLayer = useDrawingStore((s) => s.setActiveLayer)
 
+  const favoriteEffectIds = useWorkspaceStore((s) => s.favoriteEffectIds)
+  const recentEffectIds = useWorkspaceStore((s) => s.recentEffectIds)
+  const effectsStudioLayout = useWorkspaceStore((s) => s.effectsStudioLayout)
+  const toggleFavoriteEffect = useWorkspaceStore((s) => s.toggleFavoriteEffect)
+  const recordRecentEffect = useWorkspaceStore((s) => s.recordRecentEffect)
+  const setEffectsStudioLayout = useWorkspaceStore((s) => s.setEffectsStudioLayout)
+  const resetEffectsStudioLayout = useWorkspaceStore((s) => s.resetEffectsStudioLayout)
+
   const [gmicAvailable, setGmicAvailable] = useState(false)
   const [selectedLayerId, setSelectedLayerId] = useState<string>('')
+  const [collectionMode, setCollectionMode] = useState<CollectionMode>('catalog')
   const [selectedBank, setSelectedBank] = useState<EffectBankId>(ALL_BANK_ID)
   const [selectedCategory, setSelectedCategory] = useState(FEATURED_CATEGORY_ID)
   const [searchQuery, setSearchQuery] = useState('')
@@ -108,6 +122,15 @@ export function EffectsStudioModal({
     proxyHeight: number
   } | null>(null)
 
+  const modalRef = useRef<HTMLDivElement | null>(null)
+  const studioDragRef = useRef<{
+    target: StudioDragTarget
+    pointerId: number
+    startX: number
+    startY: number
+    startValX: number
+    startValY: number
+  } | null>(null)
   const engineRef = useRef<EffectPreviewEngine | null>(null)
   const beforeCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const afterCanvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -127,19 +150,38 @@ export function EffectsStudioModal({
   const [renderVersion, setRenderVersion] = useState(0)
   const [viewportSize, setViewportSize] = useState({ width: 460, height: 420 })
 
+  const sidebarWidth = effectsStudioLayout.sidebarWidth ?? DEFAULT_SIDEBAR_WIDTH
+  const inspectorWidth = effectsStudioLayout.inspectorWidth ?? DEFAULT_INSPECTOR_WIDTH
+  const categoryHeight = effectsStudioLayout.categoryHeight ?? DEFAULT_CATEGORY_HEIGHT
+  const modalWidth = effectsStudioLayout.modalWidth
+  const modalHeight = effectsStudioLayout.modalHeight
+
   const activeEffect: EffectDefinition = useMemo(() => {
     return findEffectById(selectedEffectId) ?? ALL_EFFECTS[0]
   }, [selectedEffectId])
+
+  const favoriteSet = useMemo(() => new Set(favoriteEffectIds), [favoriteEffectIds])
 
   const visibleCategories = useMemo(
     () => getCategoriesForBank(selectedBank),
     [selectedBank],
   )
 
-  const filteredEffects = useMemo(
-    () => searchEffects(ALL_EFFECTS, searchQuery, selectedCategory, selectedBank),
-    [searchQuery, selectedCategory, selectedBank],
-  )
+  const filteredEffects = useMemo(() => {
+    if (collectionMode === 'favorites') {
+      const favDefs = favoriteEffectIds
+        .map((id) => findEffectById(id))
+        .filter((item): item is EffectDefinition => Boolean(item))
+      return searchEffects(favDefs, searchQuery, ALL_CATEGORY_ID, ALL_BANK_ID)
+    }
+    if (collectionMode === 'recent') {
+      const recDefs = recentEffectIds
+        .map((id) => findEffectById(id))
+        .filter((item): item is EffectDefinition => Boolean(item))
+      return searchEffects(recDefs, searchQuery, ALL_CATEGORY_ID, ALL_BANK_ID)
+    }
+    return searchEffects(ALL_EFFECTS, searchQuery, selectedCategory, selectedBank)
+  }, [collectionMode, favoriteEffectIds, recentEffectIds, searchQuery, selectedCategory, selectedBank])
 
   const orderedLayers = useMemo(() => [...layers].reverse(), [layers])
 
@@ -189,6 +231,7 @@ export function EffectsStudioModal({
       picked = ALL_EFFECTS.find((e) => e.categoryId === initCat) ?? ALL_EFFECTS[0]
     }
 
+    setCollectionMode('catalog')
     setSelectedBank(initBank)
     setSelectedCategory(initCat)
     setSearchQuery('')
@@ -283,6 +326,7 @@ export function EffectsStudioModal({
   // Switch bank cleanly and ensure an effect inside that bank is active
   const handleSelectBank = useCallback(
     (bankId: EffectBankId) => {
+      setCollectionMode('catalog')
       setSelectedBank(bankId)
       const cats = getCategoriesForBank(bankId)
       const nextCat =
@@ -530,6 +574,7 @@ export function EffectsStudioModal({
         engine.target.selectionMask,
         engine.target.pixels,
       )
+      recordRecentEffect(activeEffect.id)
       onApplied({
         effectId: activeEffect.id,
         params: { ...paramValues },
@@ -542,7 +587,7 @@ export function EffectsStudioModal({
     } finally {
       setIsApplying(false)
     }
-  }, [activeEffect, paramValues, mix, targetMeta, isApplying, canvasRef, onApplied, onClose])
+  }, [activeEffect, paramValues, mix, targetMeta, isApplying, canvasRef, recordRecentEffect, onApplied, onClose])
 
   // Keyboard shortcuts inside modal (Escape, Enter, +, -, 0, 1, Space pan)
   useEffect(() => {
@@ -789,8 +834,62 @@ export function EffectsStudioModal({
     return null
   }
 
+  function startStudioDrag(
+    target: StudioDragTarget,
+    e: React.PointerEvent<HTMLDivElement>,
+  ) {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const rect = modalRef.current?.getBoundingClientRect()
+    studioDragRef.current = {
+      target,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startValX:
+        target === 'sidebar'
+          ? sidebarWidth
+          : target === 'inspector'
+            ? inspectorWidth
+            : Math.round(rect?.width ?? 1080),
+      startValY:
+        target === 'categories'
+          ? categoryHeight
+          : Math.round(rect?.height ?? 720),
+    }
+  }
+
+  function moveStudioDrag(e: React.PointerEvent<HTMLDivElement>) {
+    const drag = studioDragRef.current
+    if (!drag || drag.pointerId !== e.pointerId) return
+    const dx = e.clientX - drag.startX
+    const dy = e.clientY - drag.startY
+    if (drag.target === 'sidebar') {
+      setEffectsStudioLayout({ sidebarWidth: drag.startValX + dx })
+    } else if (drag.target === 'inspector') {
+      setEffectsStudioLayout({ inspectorWidth: drag.startValX - dx })
+    } else if (drag.target === 'categories') {
+      setEffectsStudioLayout({ categoryHeight: drag.startValY + dy })
+    } else if (drag.target === 'modal') {
+      setEffectsStudioLayout({
+        modalWidth: drag.startValX + dx,
+        modalHeight: drag.startValY + dy,
+      })
+    }
+  }
+
+  function endStudioDrag(e: React.PointerEvent<HTMLDivElement>) {
+    if (studioDragRef.current?.pointerId === e.pointerId) {
+      studioDragRef.current = null
+    }
+  }
+
   const localBankCount = ALL_EFFECTS.length
   const canPanWithLeft = overflowsViewport && (spaceDown || viewMode !== 'split')
+  const isActiveFav = favoriteSet.has(activeEffect.id)
+  const showCategoryStrip = collectionMode === 'catalog' && visibleCategories.length > 1
 
   return (
     <div
@@ -801,7 +900,12 @@ export function EffectsStudioModal({
       }}
     >
       <div
+        ref={modalRef}
         className={styles.modal}
+        style={{
+          width: modalWidth ? `${modalWidth}px` : undefined,
+          height: modalHeight ? `${modalHeight}px` : undefined,
+        }}
         role="dialog"
         aria-modal="true"
         aria-label="Efekt Stüdyosu"
@@ -866,8 +970,13 @@ export function EffectsStudioModal({
           </div>
         </div>
 
-        <div className={styles.workspace}>
-          <aside className={styles.sidebar} aria-label="Efekt bankası">
+        <div
+          className={styles.workspace}
+          style={{
+            gridTemplateColumns: `${sidebarWidth}px 6px minmax(240px, 1fr) 6px ${inspectorWidth}px`,
+          }}
+        >
+          <aside className={styles.sidebar} aria-label="Efekt bankası" data-testid="fx-sidebar">
             <div className={styles.searchWrap}>
               <input
                 type="search"
@@ -879,6 +988,39 @@ export function EffectsStudioModal({
               />
             </div>
 
+            <div className={styles.quickTabs} role="tablist" aria-label="Hızlı efekt listeleri">
+              <button
+                type="button"
+                role="tab"
+                data-testid="fx-tab-catalog"
+                aria-selected={collectionMode === 'catalog'}
+                className={`${styles.quickTabBtn} ${collectionMode === 'catalog' ? styles.quickTabBtnActive : ''}`}
+                onClick={() => setCollectionMode('catalog')}
+              >
+                Bankalar
+              </button>
+              <button
+                type="button"
+                role="tab"
+                data-testid="fx-tab-favorites"
+                aria-selected={collectionMode === 'favorites'}
+                className={`${styles.quickTabBtn} ${collectionMode === 'favorites' ? styles.quickTabBtnActive : ''}`}
+                onClick={() => setCollectionMode('favorites')}
+              >
+                ★ Favoriler ({favoriteEffectIds.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                data-testid="fx-tab-recent"
+                aria-selected={collectionMode === 'recent'}
+                className={`${styles.quickTabBtn} ${collectionMode === 'recent' ? styles.quickTabBtnActive : ''}`}
+                onClick={() => setCollectionMode('recent')}
+              >
+                Son ({recentEffectIds.length})
+              </button>
+            </div>
+
             <div
               className={styles.bankList}
               role="tablist"
@@ -886,7 +1028,7 @@ export function EffectsStudioModal({
               data-testid="effect-bank-bar"
             >
               {EFFECT_BANKS.map((bank) => {
-                const isSelected = selectedBank === bank.id
+                const isSelected = collectionMode === 'catalog' && selectedBank === bank.id
                 return (
                   <button
                     key={bank.id}
@@ -903,51 +1045,111 @@ export function EffectsStudioModal({
               })}
             </div>
 
-            {visibleCategories.length > 1 && (
-              <div className={styles.categoryList} role="tablist" aria-label="Efekt kategorileri">
-                {visibleCategories.map((cat) => {
-                  const isSelected = selectedCategory === cat.id
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={isSelected}
-                      className={`${styles.catChip} ${isSelected ? styles.catChipActive : ''}`}
-                      onClick={() => setSelectedCategory(cat.id)}
-                    >
-                      {cat.label} ({cat.count})
-                    </button>
-                  )
-                })}
-              </div>
+            {showCategoryStrip && (
+              <>
+                <div
+                  className={styles.categoryList}
+                  role="tablist"
+                  aria-label="Efekt kategorileri"
+                  data-testid="fx-category-list"
+                  style={{ height: `${categoryHeight}px` }}
+                >
+                  {visibleCategories.map((cat) => {
+                    const isSelected = selectedCategory === cat.id
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isSelected}
+                        className={`${styles.catChip} ${isSelected ? styles.catChipActive : ''}`}
+                        onClick={() => setSelectedCategory(cat.id)}
+                      >
+                        {cat.label} ({cat.count})
+                      </button>
+                    )
+                  })}
+                </div>
+                <div
+                  className={styles.rowSplitter}
+                  data-testid="fx-resize-categories"
+                  role="separator"
+                  aria-orientation="horizontal"
+                  title="Kategori yüksekliğini ayarla (sıfırlamak için çift tıklayın)"
+                  onPointerDown={(e) => startStudioDrag('categories', e)}
+                  onPointerMove={moveStudioDrag}
+                  onPointerUp={endStudioDrag}
+                  onPointerCancel={endStudioDrag}
+                  onDoubleClick={() =>
+                    setEffectsStudioLayout({ categoryHeight: DEFAULT_CATEGORY_HEIGHT })
+                  }
+                />
+              </>
             )}
 
             <div className={styles.effectList} role="listbox" aria-label="Efekt listesi">
               {filteredEffects.length === 0 ? (
-                <div className={styles.emptyList}>Eşleşen efekt bulunamadı.</div>
+                <div className={styles.emptyList}>
+                  {collectionMode === 'favorites'
+                    ? 'Henüz favori efekt eklenmedi; yıldız simgesine tıklayarak ekleyin.'
+                    : collectionMode === 'recent'
+                      ? 'Henüz uygulanan efekt yok.'
+                      : 'Eşleşen efekt bulunamadı.'}
+                </div>
               ) : (
                 filteredEffects.map((eff) => {
                   const isActive = eff.id === activeEffect.id
+                  const isFav = favoriteSet.has(eff.id)
                   return (
-                    <button
+                    <div
                       key={eff.id}
-                      type="button"
                       role="option"
                       aria-selected={isActive}
-                      className={`${styles.effectItem} ${isActive ? styles.effectItemActive : ''}`}
-                      onClick={() => handleSelectEffect(eff)}
+                      data-effect-id={eff.id}
+                      className={`${styles.effectRow} ${isActive ? styles.effectRowActive : ''}`}
                     >
-                      <span className={styles.effectName}>{eff.name}</span>
-                      <span className={styles.effectTag}>
-                        {getBankShortLabel(eff.bankId)}
-                      </span>
-                    </button>
+                      <button
+                        type="button"
+                        className={styles.effectSelectBtn}
+                        onClick={() => handleSelectEffect(eff)}
+                      >
+                        <span className={styles.effectName}>{eff.name}</span>
+                        <span className={styles.effectTag}>
+                          {getBankShortLabel(eff.bankId)}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`${styles.favBtn} ${isFav ? styles.favBtnActive : ''}`}
+                        aria-pressed={isFav}
+                        data-fav-id={eff.id}
+                        aria-label={isFav ? `${eff.name} favorilerden çıkar` : `${eff.name} favorilere ekle`}
+                        title={isFav ? 'Favorilerden çıkar' : 'Favorilere ekle'}
+                        onClick={() => toggleFavoriteEffect(eff.id)}
+                      >
+                        {isFav ? '★' : '☆'}
+                      </button>
+                    </div>
                   )
                 })
               )}
             </div>
           </aside>
+
+          <div
+            className={styles.colSplitter}
+            data-testid="fx-resize-sidebar"
+            role="separator"
+            aria-orientation="vertical"
+            title="Sol menü genişliğini ayarla (sıfırlamak için çift tıklayın)"
+            onPointerDown={(e) => startStudioDrag('sidebar', e)}
+            onPointerMove={moveStudioDrag}
+            onPointerUp={endStudioDrag}
+            onPointerCancel={endStudioDrag}
+            onDoubleClick={() =>
+              setEffectsStudioLayout({ sidebarWidth: DEFAULT_SIDEBAR_WIDTH })
+            }
+          />
 
           <section className={styles.stageCol} aria-label="Efekt ön izleme alanı">
             <div className={styles.stageToolbar}>
@@ -1152,13 +1354,41 @@ export function EffectsStudioModal({
             </div>
           </section>
 
-          <aside className={styles.inspector} aria-label="Efekt parametreleri">
+          <div
+            className={styles.colSplitter}
+            data-testid="fx-resize-inspector"
+            role="separator"
+            aria-orientation="vertical"
+            title="Sağ parametre paneli genişliğini ayarla (sıfırlamak için çift tıklayın)"
+            onPointerDown={(e) => startStudioDrag('inspector', e)}
+            onPointerMove={moveStudioDrag}
+            onPointerUp={endStudioDrag}
+            onPointerCancel={endStudioDrag}
+            onDoubleClick={() =>
+              setEffectsStudioLayout({ inspectorWidth: DEFAULT_INSPECTOR_WIDTH })
+            }
+          />
+
+          <aside className={styles.inspector} aria-label="Efekt parametreleri" data-testid="fx-inspector">
             <div className={styles.inspectorHeader}>
               <div className={styles.inspectorTitleRow}>
                 <span className={styles.inspectorTitle}>{activeEffect.name}</span>
-                <span className={styles.badge}>
-                  {getBankShortLabel(activeEffect.bankId)}
-                </span>
+                <div className={styles.inspectorActions}>
+                  <button
+                    type="button"
+                    className={`${styles.favBtn} ${isActiveFav ? styles.favBtnActive : ''}`}
+                    data-testid="fx-active-fav-btn"
+                    aria-pressed={isActiveFav}
+                    aria-label={isActiveFav ? 'Favorilerden çıkar' : 'Favorilere ekle'}
+                    title={isActiveFav ? 'Favorilerden çıkar' : 'Favorilere ekle'}
+                    onClick={() => toggleFavoriteEffect(activeEffect.id)}
+                  >
+                    {isActiveFav ? '★' : '☆'}
+                  </button>
+                  <span className={styles.badge}>
+                    {getBankShortLabel(activeEffect.bankId)}
+                  </span>
+                </div>
               </div>
               <span className={styles.inspectorMeta}>
                 {activeEffect.categoryId}
@@ -1225,6 +1455,16 @@ export function EffectsStudioModal({
             </button>
           </div>
         </footer>
+        <div
+          className={styles.modalResizeCorner}
+          data-testid="fx-resize-modal"
+          title="Efekt Stüdyosu penceresini boyutlandır (sıfırlamak için çift tıklayın)"
+          onPointerDown={(e) => startStudioDrag('modal', e)}
+          onPointerMove={moveStudioDrag}
+          onPointerUp={endStudioDrag}
+          onPointerCancel={endStudioDrag}
+          onDoubleClick={resetEffectsStudioLayout}
+        />
       </div>
     </div>
   )

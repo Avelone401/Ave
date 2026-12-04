@@ -71,6 +71,7 @@ export function DrawingView() {
         captured.selectionMask,
         captured.pixels,
       )
+      useWorkspaceStore.getState().recordRecentEffect(def.id)
     } catch (err) {
       console.error('Son efekt tekrarlanamadı:', err)
     } finally {

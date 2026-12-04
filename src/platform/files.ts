@@ -273,15 +273,30 @@ export async function onWindowResized(handler: () => void): Promise<() => void> 
   })
 }
 
-/** Loads persisted workspace layout JSON from Tauri's app config directory. */
+const WORKSPACE_STATE_LOCAL_KEY = 'ave_workspace_state_v1'
+
+/** Loads persisted workspace layout JSON from Tauri's app config dir (or browser localStorage). */
 export async function loadWorkspaceState(): Promise<string | null> {
-  if (!isTauriRuntime()) return null
+  if (!isTauriRuntime()) {
+    try {
+      return window.localStorage.getItem(WORKSPACE_STATE_LOCAL_KEY)
+    } catch {
+      return null
+    }
+  }
   return invoke<string | null>('load_workspace_state')
 }
 
-/** Persists workspace layout JSON to Tauri's app config directory. */
+/** Persists workspace layout JSON to Tauri's app config dir (or browser localStorage). */
 export async function saveWorkspaceState(json: string): Promise<void> {
-  if (!isTauriRuntime()) return
+  if (!isTauriRuntime()) {
+    try {
+      window.localStorage.setItem(WORKSPACE_STATE_LOCAL_KEY, json)
+    } catch {
+      // Ignore storage quota errors in browser dev mode
+    }
+    return
+  }
   await invoke('save_workspace_state', { json })
 }
 

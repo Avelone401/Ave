@@ -1,6 +1,6 @@
 export type { PanelConfig, PanelId, PanelMode } from './panel'
 export { DEFAULT_PANELS, nextPanelMode } from './panel'
-export type { WorkspaceSnapshot, WorkspaceState } from './workspace'
+export type { EffectsStudioLayout, WorkspaceSnapshot, WorkspaceState } from './workspace'
 export type { RecentFile, RecentFileId } from './recentFile'
 export { upsertRecentFile, removeRecentFile, formatRecentDateTr } from './recentFile'
 export type {
