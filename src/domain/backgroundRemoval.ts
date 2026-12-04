@@ -3,6 +3,7 @@ import {
   denoiseRgbaBilateral3x3,
   rgbToOklab,
 } from './floodFill'
+import { findOpaqueBounds } from './upscale'
 
 export type BackgroundRemovalOptions = {
   tolerance?: number
@@ -370,34 +371,15 @@ function computeAdaptiveEdgeMBD(
  * 3. Iterative GrabCut-style OKLab K-Means modeling + edge-stopping bilateral propagation.
  * 4. Primary component + small-hole cleanup, full-res color-guided boundary snapping & defringe.
  */
-export function removeBackgroundBorderSeeds(
+/** Runs adaptive MBD + OKLab GrabCut + guided snapping on an exact-bounds RGBA buffer. */
+function runBackgroundRemovalCore(
   pixels: Uint8ClampedArray,
   width: number,
   height: number,
+  isSubRect: boolean,
   options?: BackgroundRemovalOptions,
-): BackgroundRemovalResult {
+): BackgroundRemovalResult | null {
   const total = width * height
-  if (width <= 0 || height <= 0 || pixels.length < total * 4) {
-    return { pixels: new Uint8ClampedArray(pixels), removedCount: 0 }
-  }
-
-  // Require sufficient opaque border coverage so already-cutout layers stay untouched on re-click.
-  let borderTotal = 0
-  let borderOpaque = 0
-  for (let x = 0; x < width; x++) {
-    borderTotal += 2
-    if (pixels[x * 4 + 3] > 10) borderOpaque++
-    if (pixels[((height - 1) * width + x) * 4 + 3] > 10) borderOpaque++
-  }
-  for (let y = 1; y < height - 1; y++) {
-    borderTotal += 2
-    if (pixels[y * width * 4 + 3] > 10) borderOpaque++
-    if (pixels[(y * width + width - 1) * 4 + 3] > 10) borderOpaque++
-  }
-  if (borderTotal === 0 || borderOpaque / borderTotal < 0.15) {
-    return { pixels: new Uint8ClampedArray(pixels), removedCount: 0 }
-  }
-
   const { pixels: sm, w, h } = downsampleRgba(pixels, width, height, 256)
   const useDenoise = options?.denoise !== false
   const smSample = useDenoise ? denoiseRgbaBilateral3x3(sm, w, h, 24) : sm
@@ -411,6 +393,9 @@ export function removeBackgroundBorderSeeds(
   }
   validMbd.sort((a, b) => a - b)
   const p96 = validMbd.length > 0 ? validMbd[Math.floor(validMbd.length * 0.96)] : 0.5
+  if (isSubRect && p96 < 0.12) {
+    return null
+  }
   const normScale = Math.max(0.15, p96 * 0.7)
 
   const tol = Math.min(100, Math.max(0, options?.tolerance ?? 24))
@@ -546,7 +531,7 @@ export function removeBackgroundBorderSeeds(
     if (compSizes[c] > maxComp) maxComp = compSizes[c]
   }
   if (maxComp === 0) {
-    return { pixels: new Uint8ClampedArray(pixels), removedCount: 0 }
+    return null
   }
   for (let i = 0; i < n; i++) {
     if (compId[i] && compSizes[compId[i]] < maxComp * 0.35) fgBin[i] = 0
@@ -727,4 +712,119 @@ export function removeBackgroundBorderSeeds(
     0.88,
   )
   return { pixels: defringed, removedCount }
+}
+
+/**
+ * Pure TypeScript offline foreground/background extractor combining:
+ * 1. Opaque bounding-box crop & perimeter check (supports placed/imported images inside larger canvases while keeping cutouts/sketches untouched on re-click).
+ * 2. Downscaled Adaptive Edge-Aware Minimum Barrier Distance (MBD).
+ * 3. Iterative GrabCut-style OKLab K-Means modeling + edge-stopping bilateral propagation.
+ * 4. Primary component + small-hole cleanup, full-res color-guided boundary snapping & defringe.
+ */
+export function removeBackgroundBorderSeeds(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+  options?: BackgroundRemovalOptions,
+): BackgroundRemovalResult {
+  const total = width * height
+  if (width <= 0 || height <= 0 || pixels.length < total * 4) {
+    return { pixels: new Uint8ClampedArray(pixels), removedCount: 0 }
+  }
+
+  const bounds = findOpaqueBounds(pixels, width, height)
+  if (!bounds || bounds.width < 8 || bounds.height < 8) {
+    return { pixels: new Uint8ClampedArray(pixels), removedCount: 0 }
+  }
+
+  const bw = bounds.width
+  const bh = bounds.height
+  const isSubRect =
+    bounds.x !== 0 || bounds.y !== 0 || bw !== width || bh !== height
+
+  let subPixels: Uint8ClampedArray
+  if (!isSubRect) {
+    subPixels = pixels
+  } else {
+    subPixels = new Uint8ClampedArray(bw * bh * 4)
+    const rowBytes = bw * 4
+    for (let y = 0; y < bh; y++) {
+      const srcStart = ((bounds.y + y) * width + bounds.x) * 4
+      subPixels.set(
+        pixels.subarray(srcStart, srcStart + rowBytes),
+        y * rowBytes,
+      )
+    }
+  }
+
+  let borderTotal = 0
+  let borderOpaque = 0
+  for (let x = 0; x < bw; x++) {
+    borderTotal += 2
+    if (subPixels[x * 4 + 3] > 10) borderOpaque++
+    if (subPixels[((bh - 1) * bw + x) * 4 + 3] > 10) borderOpaque++
+  }
+  for (let y = 1; y < bh - 1; y++) {
+    borderTotal += 2
+    if (subPixels[y * bw * 4 + 3] > 10) borderOpaque++
+    if (subPixels[(y * bw + bw - 1) * 4 + 3] > 10) borderOpaque++
+  }
+
+  if (!isSubRect) {
+    if (borderTotal === 0 || borderOpaque / borderTotal < 0.15) {
+      return { pixels: new Uint8ClampedArray(pixels), removedCount: 0 }
+    }
+  } else {
+    const inset = Math.min(4, Math.floor(Math.min(bw, bh) / 10))
+    const corners: Array<[number, number]> = [
+      [inset, inset],
+      [bw - 1 - inset, inset],
+      [inset, bh - 1 - inset],
+      [bw - 1 - inset, bh - 1 - inset],
+    ]
+    let opaqueCorners = 0
+    for (const [cx, cy] of corners) {
+      if (subPixels[(cy * bw + cx) * 4 + 3] > 10) opaqueCorners++
+    }
+    let opaqueInterior = 0
+    for (let i = 3; i < subPixels.length; i += 4) {
+      if (subPixels[i] > 10) opaqueInterior++
+    }
+    if (
+      bw < 16 ||
+      bh < 16 ||
+      borderTotal === 0 ||
+      borderOpaque / borderTotal < 0.72 ||
+      opaqueCorners < 3 ||
+      opaqueInterior / (bw * bh) < 0.78
+    ) {
+      return { pixels: new Uint8ClampedArray(pixels), removedCount: 0 }
+    }
+  }
+
+  const coreResult = runBackgroundRemovalCore(
+    subPixels,
+    bw,
+    bh,
+    isSubRect,
+    options,
+  )
+  if (!coreResult || coreResult.removedCount === 0) {
+    return { pixels: new Uint8ClampedArray(pixels), removedCount: 0 }
+  }
+
+  if (!isSubRect) {
+    return coreResult
+  }
+
+  const fullOut = new Uint8ClampedArray(total * 4)
+  const rowBytes = bw * 4
+  for (let y = 0; y < bh; y++) {
+    const dstStart = ((bounds.y + y) * width + bounds.x) * 4
+    fullOut.set(
+      coreResult.pixels.subarray(y * rowBytes, (y + 1) * rowBytes),
+      dstStart,
+    )
+  }
+  return { pixels: fullOut, removedCount: coreResult.removedCount }
 }
