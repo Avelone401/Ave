@@ -27,19 +27,25 @@ export function NewDocumentDialog() {
   const [height, setHeight] = useState(DEFAULT_CANVAS_HEIGHT)
   const [dpi, setDpi] = useState(DEFAULT_DOCUMENT_DPI)
   const [bitDepth, setBitDepth] = useState<BitDepth>(DEFAULT_BIT_DEPTH)
+  const [selectedPresetId, setSelectedPresetId] = useState<string | null>('square')
 
   useEffect(() => {
     if (!open) return
     if (lastNewDocument) {
-      setWidth(clampCanvasDimension(lastNewDocument.width))
-      setHeight(clampCanvasDimension(lastNewDocument.height))
+      const safeW = clampCanvasDimension(lastNewDocument.width)
+      const safeH = clampCanvasDimension(lastNewDocument.height)
+      setWidth(safeW)
+      setHeight(safeH)
       setDpi(clampDocumentDpi(lastNewDocument.dpi))
       setBitDepth(lastNewDocument.bitDepth === 16 ? 16 : 8)
+      const matched = DOCUMENT_PRESETS.find((p) => p.width === safeW && p.height === safeH)
+      setSelectedPresetId(matched ? matched.id : 'last-used')
     } else {
       setWidth(DEFAULT_CANVAS_WIDTH)
       setHeight(DEFAULT_CANVAS_HEIGHT)
       setDpi(DEFAULT_DOCUMENT_DPI)
       setBitDepth(DEFAULT_BIT_DEPTH)
+      setSelectedPresetId('square')
     }
   }, [open, lastNewDocument])
 
@@ -116,19 +122,18 @@ export function NewDocumentDialog() {
             <div className={styles.sectionLabel}>Hazır Boyutlar</div>
             <div className={styles.presetGrid}>
               {DOCUMENT_PRESETS.map((preset) => {
-                const isActive =
-                  safeW === preset.width &&
-                  safeH === preset.height &&
-                  clampDocumentDpi(dpi) === preset.dpi
+                const isActive = selectedPresetId === preset.id
                 return (
                   <button
                     key={preset.id}
                     type="button"
+                    aria-pressed={isActive}
                     className={`${styles.presetBtn} ${isActive ? styles.presetBtnActive : ''}`}
                     onClick={() => {
                       setWidth(preset.width)
                       setHeight(preset.height)
                       setDpi(preset.dpi)
+                      setSelectedPresetId(preset.id)
                     }}
                   >
                     <span>{preset.name}</span>
@@ -142,12 +147,19 @@ export function NewDocumentDialog() {
               {lastNewDocument && (
                 <button
                   type="button"
-                  className={styles.presetBtn}
+                  aria-pressed={selectedPresetId === 'last-used'}
+                  className={`${styles.presetBtn} ${selectedPresetId === 'last-used' ? styles.presetBtnActive : ''}`}
                   onClick={() => {
-                    setWidth(lastNewDocument.width)
-                    setHeight(lastNewDocument.height)
+                    const nextW = clampCanvasDimension(lastNewDocument.width)
+                    const nextH = clampCanvasDimension(lastNewDocument.height)
+                    setWidth(nextW)
+                    setHeight(nextH)
                     setDpi(lastNewDocument.dpi)
                     setBitDepth(lastNewDocument.bitDepth)
+                    const matched = DOCUMENT_PRESETS.find(
+                      (p) => p.width === nextW && p.height === nextH,
+                    )
+                    setSelectedPresetId(matched ? matched.id : 'last-used')
                   }}
                 >
                   <span>Son kullanılan</span>
@@ -171,7 +183,14 @@ export function NewDocumentDialog() {
                 max={MAX_CANVAS_DIMENSION}
                 value={width}
                 className={styles.numInput}
-                onChange={(e) => setWidth(Number(e.target.value))}
+                onChange={(e) => {
+                  const nextW = Number(e.target.value)
+                  setWidth(nextW)
+                  const matched = DOCUMENT_PRESETS.find(
+                    (p) => p.width === nextW && p.height === safeH,
+                  )
+                  setSelectedPresetId(matched ? matched.id : null)
+                }}
                 onBlur={() => setWidth(clampCanvasDimension(width))}
               />
             </div>
@@ -184,6 +203,10 @@ export function NewDocumentDialog() {
               onClick={() => {
                 setWidth(height)
                 setHeight(width)
+                const matched = DOCUMENT_PRESETS.find(
+                  (p) => p.width === height && p.height === width,
+                )
+                setSelectedPresetId(matched ? matched.id : null)
               }}
             >
               ↔
@@ -200,7 +223,14 @@ export function NewDocumentDialog() {
                 max={MAX_CANVAS_DIMENSION}
                 value={height}
                 className={styles.numInput}
-                onChange={(e) => setHeight(Number(e.target.value))}
+                onChange={(e) => {
+                  const nextH = Number(e.target.value)
+                  setHeight(nextH)
+                  const matched = DOCUMENT_PRESETS.find(
+                    (p) => p.width === safeW && p.height === nextH,
+                  )
+                  setSelectedPresetId(matched ? matched.id : null)
+                }}
                 onBlur={() => setHeight(clampCanvasDimension(height))}
               />
             </div>

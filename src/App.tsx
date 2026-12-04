@@ -5,6 +5,7 @@ import {
   type WorkspaceSnapshot,
 } from '@/domain'
 import { decodeOraBytes } from '@/canvas'
+import { useGlobalSliderWheel } from '@/hooks/useGlobalSliderWheel'
 import { useHomeKeyboardShortcuts } from '@/hooks/useHomeKeyboardShortcuts'
 import {
   loadAutosaveDraft,
@@ -21,6 +22,7 @@ export default function App() {
   const view = useHomeStore((state) => state.view)
 
   useHomeKeyboardShortcuts()
+  useGlobalSliderWheel()
 
   useEffect(() => {
     let hydrated = false

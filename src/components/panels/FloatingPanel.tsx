@@ -67,6 +67,7 @@ export function FloatingPanel({
 }: FloatingPanelProps) {
   const panel = useWorkspaceStore((state) => state.panels[id])
   const cyclePanelMode = useWorkspaceStore((state) => state.cyclePanelMode)
+  const setPanelMode = useWorkspaceStore((state) => state.setPanelMode)
   const movePanel = useWorkspaceStore((state) => state.movePanel)
   const resizePanel = useWorkspaceStore((state) => state.resizePanel)
 
@@ -261,6 +262,19 @@ export function FloatingPanel({
     .join(' ')
 
   const cycleLabel = isSmall ? `${title} panelini gizle` : `${title} panelini küçült`
+  const expandLabel = `${title} panelini büyüt`
+
+  function handleSmallDoubleClick(event: React.MouseEvent<HTMLElement>) {
+    if (!isSmall) return
+    if (
+      event.target instanceof Element &&
+      event.target.closest(`button.${styles.cycleButton}`)
+    ) {
+      return
+    }
+    event.stopPropagation()
+    setPanelMode(id, 'normal')
+  }
 
   return (
     <section
@@ -268,11 +282,16 @@ export function FloatingPanel({
       className={rootClassName}
       style={positionStyle}
       aria-label={title}
+      data-panel-id={id}
+      data-panel-mode={panel.mode}
+      title={isSmall ? 'Büyütmek için çift tıklayın' : undefined}
+      onDoubleClick={handleSmallDoubleClick}
       onPointerEnter={() => setIsHovered(true)}
       onPointerLeave={() => setIsHovered(false)}
     >
       <header
         className={styles.header}
+        title={isSmall ? 'Sürükle · Büyütmek için çift tıkla' : undefined}
         onPointerDown={handleHeaderPointerDown}
         onPointerMove={handleHeaderPointerMove}
         onPointerUp={handleHeaderPointerUp}
@@ -281,17 +300,32 @@ export function FloatingPanel({
         {orientation === 'vertical' ? (
           <>
             {!isSmall && <span className={styles.title}>{title}</span>}
-            <button
-              type="button"
-              className={styles.cycleButton}
-              onClick={() => cyclePanelMode(id)}
-              aria-label={cycleLabel}
-              title={cycleLabel}
-            >
-              <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-                <path d="M2 5H8" stroke="currentColor" strokeWidth="1.2" />
-              </svg>
-            </button>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
+              {isSmall && (
+                <button
+                  type="button"
+                  className={styles.cycleButton}
+                  onClick={() => setPanelMode(id, 'normal')}
+                  aria-label={expandLabel}
+                  title={`${expandLabel} (veya çift tıklayın)`}
+                >
+                  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                    <path d="M5 2V8M2 5H8" stroke="currentColor" strokeWidth="1.2" />
+                  </svg>
+                </button>
+              )}
+              <button
+                type="button"
+                className={styles.cycleButton}
+                onClick={() => cyclePanelMode(id)}
+                aria-label={cycleLabel}
+                title={cycleLabel}
+              >
+                <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                  <path d="M2 5H8" stroke="currentColor" strokeWidth="1.2" />
+                </svg>
+              </button>
+            </div>
           </>
         ) : (
           <span className={styles.grip} aria-hidden="true">
@@ -310,17 +344,32 @@ export function FloatingPanel({
       <div className={styles.body}>{isSmall && smallContent ? smallContent : children}</div>
 
       {orientation === 'horizontal' && (
-        <button
-          type="button"
-          className={styles.cycleButton}
-          onClick={() => cyclePanelMode(id)}
-          aria-label={cycleLabel}
-          title={cycleLabel}
-        >
-          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-            <path d="M2 5H8" stroke="currentColor" strokeWidth="1.2" />
-          </svg>
-        </button>
+        <>
+          {isSmall && (
+            <button
+              type="button"
+              className={styles.cycleButton}
+              onClick={() => setPanelMode(id, 'normal')}
+              aria-label={expandLabel}
+              title={`${expandLabel} (veya çift tıklayın)`}
+            >
+              <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                <path d="M5 2V8M2 5H8" stroke="currentColor" strokeWidth="1.2" />
+              </svg>
+            </button>
+          )}
+          <button
+            type="button"
+            className={styles.cycleButton}
+            onClick={() => cyclePanelMode(id)}
+            aria-label={cycleLabel}
+            title={cycleLabel}
+          >
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+              <path d="M2 5H8" stroke="currentColor" strokeWidth="1.2" />
+            </svg>
+          </button>
+        </>
       )}
 
       {canResize && (
