@@ -3,6 +3,7 @@ import { isIdentityTransform, stepBrushSize } from '@/domain'
 import { useDrawingStore, useWorkspaceStore } from '@/state'
 
 export type DrawingShortcutActions = {
+  disabled?: boolean
   onNewDocument?: () => void
   onOpen?: () => void
   onImportImage?: () => void
@@ -22,6 +23,7 @@ export type DrawingShortcutActions = {
   onDeselect?: () => void
   onApplySelection?: () => void
   onCancelSelection?: () => void
+  onOpenEffectsStudio?: () => void
 }
 
 function isTextInputTarget(target: EventTarget | null): boolean {
@@ -41,6 +43,7 @@ export function useDrawingShortcuts(actions: DrawingShortcutActions = {}) {
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (actionsRef.current.disabled) return
       if (isTextInputTarget(event.target)) return
 
       const lower = event.key.toLowerCase()
@@ -121,6 +124,11 @@ export function useDrawingShortcuts(actions: DrawingShortcutActions = {}) {
         if (lower === 'i') {
           event.preventDefault()
           actionsRef.current.onImportImage?.()
+          return
+        }
+        if (lower === 'f' && event.shiftKey) {
+          event.preventDefault()
+          actionsRef.current.onOpenEffectsStudio?.()
           return
         }
         if (lower === 's' && event.shiftKey) {

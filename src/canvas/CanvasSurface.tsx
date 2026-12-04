@@ -11,14 +11,18 @@ import {
   buildFillPatchFromMask,
   buildMaskOutlinePath,
   combineSelectionMasks,
+  compositeEffectWithSelection,
   computePolygonBounds,
   computeRegionMask,
   createRectPolygon,
   extractDocumentNameFromPath,
+  findEffectById,
+  getDefaultEffectParams,
   invertSelectionMask,
   isIdentityTransform,
   morphSelectionMask,
   pointInSelectionBounds,
+  runLocalEffect,
   simplifyPolygon,
   type CanvasOp,
   type CutoutPayload,
@@ -115,6 +119,16 @@ type TransformDragState = {
   startAngle: number
 }
 
+export type CapturedEffectTarget = {
+  layerId: string
+  layerName: string
+  locked: boolean
+  width: number
+  height: number
+  pixels: Uint8ClampedArray
+  selectionMask: SelectionMask | null
+}
+
 export type CanvasSurfaceHandle = {
   exportPng: () => void
   exportJpeg: () => void
@@ -138,6 +152,24 @@ export type CanvasSurfaceHandle = {
   pasteClipboard: () => void
   separateSelectionToNewLayer: () => void
   copySelectionToNewLayer: () => void
+  captureEffectTarget: () => CapturedEffectTarget | null
+  setEffectPreview: (
+    preview: {
+      layerId: string
+      width: number
+      height: number
+      pixels: Uint8ClampedArray
+    } | null,
+  ) => void
+  applyEffectResult: (
+    layerId: string,
+    width: number,
+    height: number,
+    pixels: Uint8ClampedArray,
+    selectionMask: SelectionMask | null,
+    sourcePixels?: Uint8ClampedArray,
+  ) => void
+  runQuickEffect: (effectId: string) => void
 }
 
 type CanvasSurfaceProps = {
@@ -1603,6 +1635,131 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         hasPendingTransform: () => {
           const sel = useDrawingStore.getState().selection
           return Boolean(sel && !isIdentityTransform(sel.transform))
+        },
+        captureEffectTarget: () => {
+          commitPendingSelectionTransform()
+          rebuildLayerBuffersAndComposite()
+          const state = useDrawingStore.getState()
+          const activeLayer = state.layers.find((l) => l.id === state.activeLayerId)
+          if (!activeLayer) return null
+          const w = state.documentWidth
+          const h = state.documentHeight
+          const pixels = sampleLogicalPixels(false, activeLayer.id, w, h)
+          const sel = state.selection
+          let selectionMask: SelectionMask | null = null
+          if (sel && sel.layerId === activeLayer.id) {
+            selectionMask = sel.mask ?? polygonToMask(sel.polygon, sel.bounds, w, h)
+          }
+          return {
+            layerId: activeLayer.id,
+            layerName: activeLayer.name,
+            locked: activeLayer.locked,
+            width: w,
+            height: h,
+            pixels,
+            selectionMask,
+          }
+        },
+        setEffectPreview: (preview) => {
+          if (!preview) {
+            compositeAllLayers()
+            return
+          }
+          const previewCanvas = previewLayerCanvasRef.current
+          const previewCtx = previewCanvas?.getContext('2d')
+          if (!previewCanvas || !previewCtx) return
+
+          const { documentWidth: docW, documentHeight: docH } = useDrawingStore.getState()
+          const temp = document.createElement('canvas')
+          temp.width = Math.max(1, preview.width)
+          temp.height = Math.max(1, preview.height)
+          const tempCtx = temp.getContext('2d')
+          if (tempCtx && preview.width > 0 && preview.height > 0) {
+            tempCtx.putImageData(
+              new ImageData(new Uint8ClampedArray(preview.pixels), preview.width, preview.height),
+              0,
+              0,
+            )
+            previewCtx.clearRect(0, 0, docW, docH)
+            previewCtx.drawImage(temp, 0, 0, docW, docH)
+          }
+          temp.width = 0
+          temp.height = 0
+          compositeAllLayers({ layerId: preview.layerId, canvas: previewCanvas })
+        },
+        applyEffectResult: (
+          layerId,
+          width,
+          height,
+          pixels,
+          selectionMask,
+          sourcePixels,
+        ) => {
+          const state = useDrawingStore.getState()
+          const targetLayer = state.layers.find((l) => l.id === layerId)
+          if (!targetLayer || targetLayer.locked) return
+
+          let finalPixels = pixels
+          if (selectionMask) {
+            const orig = sourcePixels ?? sampleLogicalPixels(false, layerId, width, height)
+            finalPixels = compositeEffectWithSelection(
+              orig,
+              pixels,
+              width,
+              height,
+              selectionMask,
+            )
+          }
+
+          state.commitOp({
+            kind: 'apply-effect',
+            id: makeOpId('effect'),
+            layerId,
+            cutoutId: makeOpId('fximg'),
+            width,
+            height,
+            pixels: new Uint8ClampedArray(finalPixels),
+          })
+          compositeAllLayers()
+        },
+        runQuickEffect: (effectId) => {
+          commitPendingSelectionTransform()
+          rebuildLayerBuffersAndComposite()
+          const state = useDrawingStore.getState()
+          const activeLayer = state.layers.find((l) => l.id === state.activeLayerId)
+          if (!activeLayer || activeLayer.locked) return
+          const def = findEffectById(effectId)
+          if (!def || def.engine !== 'local') return
+
+          const w = state.documentWidth
+          const h = state.documentHeight
+          const orig = sampleLogicalPixels(false, activeLayer.id, w, h)
+          const defaultParams = getDefaultEffectParams(def)
+          const localParams: Record<string, number | boolean | string> = {}
+          for (const [k, v] of Object.entries(defaultParams)) {
+            if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') {
+              localParams[k] = v
+            }
+          }
+          const filtered = runLocalEffect(effectId, orig, w, h, localParams)
+          const sel = state.selection
+          const mask =
+            sel && sel.layerId === activeLayer.id
+              ? (sel.mask ?? polygonToMask(sel.polygon, sel.bounds, w, h))
+              : null
+          const finalPixels = mask
+            ? compositeEffectWithSelection(orig, filtered, w, h, mask)
+            : filtered
+
+          state.commitOp({
+            kind: 'apply-effect',
+            id: makeOpId('effect'),
+            layerId: activeLayer.id,
+            cutoutId: makeOpId('fximg'),
+            width: w,
+            height: h,
+            pixels: finalPixels,
+          })
         },
       }),
       [],

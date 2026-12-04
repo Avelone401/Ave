@@ -13,9 +13,36 @@ export type {
   StampCutoutOp,
   TransformSelectionOp,
   SeparateLayerOp,
+  ApplyEffectOp,
   CanvasOp,
   Tool,
 } from './stroke'
+export type {
+  EffectEngine,
+  EffectParamDef,
+  EffectParamValue,
+  EffectParamValues,
+  EffectDefinition,
+  EffectCategory,
+  LastAppliedEffect,
+} from './effects'
+export {
+  FEATURED_CATEGORY_ID,
+  ALL_CATEGORY_ID,
+  FEATURED_EFFECTS,
+  GMIC_BANK_VERSION,
+  GMIC_FILTER_COUNT,
+  ALL_EFFECTS,
+  EFFECT_CATEGORIES,
+  findEffectById,
+  getDefaultEffectParams,
+  serializeGmicArgs,
+  mixRgbaBuffers,
+  compositeEffectWithSelection,
+  searchEffects,
+} from './effects'
+export type { LocalParamMap } from './localEffects'
+export { runLocalEffect } from './localEffects'
 export type {
   SelectionPoint,
   SelectionBounds,

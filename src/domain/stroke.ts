@@ -94,12 +94,23 @@ export type SeparateLayerOp = {
   transform: SelectionTransform
 }
 
+export type ApplyEffectOp = {
+  kind: 'apply-effect'
+  id: string
+  layerId: string
+  cutoutId: string
+  width: number
+  height: number
+  pixels: Uint8ClampedArray
+}
+
 export type CanvasOp =
   | StrokeOp
   | ClearPolygonOp
   | StampCutoutOp
   | TransformSelectionOp
   | SeparateLayerOp
+  | ApplyEffectOp
 
 export const MIN_BRUSH_SIZE = 1
 export const MAX_BRUSH_SIZE = 200

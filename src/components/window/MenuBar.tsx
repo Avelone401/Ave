@@ -22,9 +22,21 @@ export type DrawingMenuActions = {
   onDeleteSelection: () => void
   onInvertSelection: () => void
   onDeselect: () => void
+  onOpenEffectsStudio: (opts?: { effectId?: string; categoryId?: string }) => void
+  onRepeatLastEffect: () => void
+  lastEffectLabel: string | null
+  onQuickInvert: () => void
+  onQuickGrayscale: () => void
 }
 
-type MenuId = 'ave' | 'dosya' | 'duzenle' | 'gorunum' | 'katman' | 'yardim'
+type MenuId =
+  | 'ave'
+  | 'dosya'
+  | 'duzenle'
+  | 'gorunum'
+  | 'katman'
+  | 'efektler'
+  | 'yardim'
 
 type MenuEntry =
   | {
@@ -343,6 +355,65 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
           label: 'Katmanı Aşağı Taşı',
           disabled: !canMoveDown,
           onSelect: () => moveActiveLayer(-1),
+        },
+      ],
+    },
+    {
+      id: 'efektler',
+      label: 'Efektler',
+      items: [
+        {
+          type: 'item',
+          label: 'Efekt Stüdyosu...',
+          shortcut: 'Ctrl+Shift+F',
+          onSelect: () => actions.onOpenEffectsStudio(),
+        },
+        {
+          type: 'item',
+          label: actions.lastEffectLabel
+            ? `Son Efekti Tekrarla (${actions.lastEffectLabel})`
+            : 'Son Efekti Tekrarla',
+          disabled: !actions.lastEffectLabel,
+          onSelect: actions.onRepeatLastEffect,
+        },
+        { type: 'divider' },
+        {
+          type: 'item',
+          label: 'Gauss Bulanıklığı...',
+          onSelect: () =>
+            actions.onOpenEffectsStudio({ effectId: 'local:gaussian-blur' }),
+        },
+        {
+          type: 'item',
+          label: 'Parlaklık ve Kontrast...',
+          onSelect: () =>
+            actions.onOpenEffectsStudio({ effectId: 'local:brightness-contrast' }),
+        },
+        {
+          type: 'item',
+          label: 'Ton / Doygunluk (HSV)...',
+          onSelect: () => actions.onOpenEffectsStudio({ effectId: 'local:hsv' }),
+        },
+        {
+          type: 'item',
+          label: 'Keskinleştir...',
+          onSelect: () => actions.onOpenEffectsStudio({ effectId: 'local:sharpen' }),
+        },
+        {
+          type: 'item',
+          label: "Sanatsal Efektler (G'MIC)...",
+          onSelect: () => actions.onOpenEffectsStudio({ categoryId: 'Sanatsal' }),
+        },
+        { type: 'divider' },
+        {
+          type: 'item',
+          label: 'Renkleri Ters Çevir',
+          onSelect: actions.onQuickInvert,
+        },
+        {
+          type: 'item',
+          label: 'Gri Tonlama',
+          onSelect: actions.onQuickGrayscale,
         },
       ],
     },

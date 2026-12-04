@@ -1,9 +1,15 @@
-import { useMemo, useRef } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useAutosave } from '@/hooks/useAutosave'
 import { useDocumentActions } from '@/hooks/useDocumentActions'
 import { useDrawingShortcuts } from '@/hooks/useDrawingShortcuts'
-import { CanvasSurface, type CanvasSurfaceHandle } from '@/canvas'
+import {
+  CanvasSurface,
+  EffectPreviewEngine,
+  type CanvasSurfaceHandle,
+} from '@/canvas'
+import { findEffectById, type LastAppliedEffect } from '@/domain'
 import { useWorkspaceStore } from '@/state'
+import { EffectsStudioModal } from '../effects/EffectsStudioModal'
 import { BrushPanel } from '../panels/BrushPanel'
 import { ColorPickerPanel } from '../panels/ColorPickerPanel'
 import { FocusModeRestoreButton } from '../panels/FocusModeRestoreButton'
@@ -25,7 +31,55 @@ export function DrawingView() {
   const focusMode = useWorkspaceStore((state) => state.focusMode)
   const docActions = useDocumentActions(canvasRef)
 
+  const [effectsOpen, setEffectsOpen] = useState(false)
+  const [effectLaunchOpts, setEffectLaunchOpts] = useState<{
+    effectId?: string
+    categoryId?: string
+  }>({})
+  const [lastEffect, setLastEffect] = useState<LastAppliedEffect | null>(null)
+
   useAutosave(canvasRef)
+
+  const handleOpenEffectsStudio = useCallback(
+    (opts?: { effectId?: string; categoryId?: string }) => {
+      setEffectLaunchOpts(opts ?? {})
+      setEffectsOpen(true)
+    },
+    [],
+  )
+
+  const handleRepeatLastEffect = useCallback(async () => {
+    if (!lastEffect) return
+    const def = findEffectById(lastEffect.effectId)
+    const captured = canvasRef.current?.captureEffectTarget()
+    if (!def || !captured || captured.locked) return
+
+    const engine = new EffectPreviewEngine(captured)
+    try {
+      const fullPixels = await engine.renderFullResolution(
+        def,
+        lastEffect.params,
+        lastEffect.mix,
+      )
+      canvasRef.current?.applyEffectResult(
+        captured.layerId,
+        captured.width,
+        captured.height,
+        fullPixels,
+        captured.selectionMask,
+        captured.pixels,
+      )
+    } catch (err) {
+      console.error('Son efekt tekrarlanamadı:', err)
+    } finally {
+      engine.dispose()
+    }
+  }, [lastEffect])
+
+  const lastEffectLabel = useMemo(() => {
+    if (!lastEffect) return null
+    return findEffectById(lastEffect.effectId)?.name ?? null
+  }, [lastEffect])
 
   const menuActions = useMemo<DrawingMenuActions>(
     () => ({
@@ -40,8 +94,15 @@ export function DrawingView() {
       onDeleteSelection: () => canvasRef.current?.deleteSelection(),
       onInvertSelection: () => canvasRef.current?.invertSelection(),
       onDeselect: () => canvasRef.current?.applySelectionTransform(),
+      onOpenEffectsStudio: handleOpenEffectsStudio,
+      onRepeatLastEffect: () => {
+        void handleRepeatLastEffect()
+      },
+      lastEffectLabel,
+      onQuickInvert: () => canvasRef.current?.runQuickEffect('local:invert'),
+      onQuickGrayscale: () => canvasRef.current?.runQuickEffect('local:grayscale'),
     }),
-    [docActions],
+    [docActions, handleOpenEffectsStudio, handleRepeatLastEffect, lastEffectLabel],
   )
 
   const selectionActions = useMemo<SelectionContextActions>(
@@ -65,6 +126,8 @@ export function DrawingView() {
 
   useDrawingShortcuts({
     ...menuActions,
+    disabled: effectsOpen,
+    onOpenEffectsStudio: () => handleOpenEffectsStudio(),
     onApplySelection: () => canvasRef.current?.applySelectionTransform(),
     onCancelSelection: () => canvasRef.current?.cancelSelection(),
   })
@@ -89,6 +152,15 @@ export function DrawingView() {
           </>
         )}
       </div>
+
+      <EffectsStudioModal
+        open={effectsOpen}
+        initialEffectId={effectLaunchOpts.effectId}
+        initialCategory={effectLaunchOpts.categoryId}
+        canvasRef={canvasRef}
+        onClose={() => setEffectsOpen(false)}
+        onApplied={(last) => setLastEffect(last)}
+      />
     </div>
   )
 }

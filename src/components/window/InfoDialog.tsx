@@ -15,6 +15,7 @@ const SHORTCUTS: Array<[string, string]> = [
   ['Ctrl + X / C / V', 'Seçimi Kes / Kopyala / Yapıştır'],
   ['Delete / Ctrl + D / Enter', 'Seçimi Sil / Kaldır / Uygula'],
   ['Ctrl + Shift + I', 'Seçimi ters çevir'],
+  ['Ctrl + Shift + F', "Efekt Stüdyosu (G'MIC)"],
   ['Shift / Alt + Seçim', 'Seçime ekle / Seçimden çıkar'],
   ['Space + Sürükle / Orta Tuş', 'Tuvali kaydır'],
   ['Tekerlek / Ctrl + + / -', 'Yakınlaştır / Uzaklaştır'],

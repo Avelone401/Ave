@@ -1,0 +1,546 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ave-space-3);
+  background: rgb(0 0 0 / 42%);
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  width: min(94vw, 960px);
+  height: min(88vh, 660px);
+  background: var(--ave-surface-overlay);
+  border: 1px solid var(--ave-border-strong);
+  border-radius: var(--ave-radius-lg);
+  box-shadow: var(--ave-shadow-panel);
+  overflow: hidden;
+  color: var(--ave-text);
+  font-family: var(--ave-font);
+  font-size: var(--ave-font-size);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ave-space-2);
+  padding: var(--ave-space-2) var(--ave-space-3);
+  background: var(--ave-surface);
+  border-bottom: 1px solid var(--ave-border);
+  flex-shrink: 0;
+}
+
+.headerLeft {
+  display: flex;
+  align-items: center;
+  gap: var(--ave-space-2);
+  min-width: 0;
+}
+
+.title {
+  font-weight: 600;
+  color: var(--ave-text);
+}
+
+.badge {
+  padding: 2px var(--ave-space-2);
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  font-size: var(--ave-font-size-sm);
+  color: var(--ave-text-muted);
+  white-space: nowrap;
+}
+
+.closeIconBtn {
+  composes: focusRing from '../../styles/global.module.css';
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: var(--ave-radius-sm);
+  background: transparent;
+  color: var(--ave-text);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.closeIconBtn:hover {
+  background: var(--ave-surface-raised);
+  border-color: var(--ave-border);
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: 236px 1fr 252px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--ave-border);
+  background: var(--ave-surface);
+  min-height: 0;
+}
+
+.searchWrap {
+  padding: var(--ave-space-2);
+  border-bottom: 1px solid var(--ave-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ave-space-1);
+}
+
+.searchInput,
+.selectInput,
+.textInput {
+  composes: focusRing from '../../styles/global.module.css';
+  width: 100%;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 var(--ave-space-2);
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  color: var(--ave-text);
+  font-family: var(--ave-font);
+  font-size: var(--ave-font-size-sm);
+}
+
+.categoryList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  max-height: 118px;
+  overflow-y: auto;
+  padding: var(--ave-space-1) var(--ave-space-2);
+  border-bottom: 1px solid var(--ave-border-subtle);
+}
+
+.catChip {
+  composes: focusRing from '../../styles/global.module.css';
+  padding: 2px 6px;
+  border: 1px solid var(--ave-border-subtle);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  color: var(--ave-text);
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.catChip:hover {
+  border-color: var(--ave-border-strong);
+}
+
+.catChipActive {
+  background: var(--ave-accent);
+  border-color: var(--ave-accent);
+  color: var(--ave-accent-text);
+}
+
+.effectList {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: var(--ave-space-1);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.effectItem {
+  composes: focusRing from '../../styles/global.module.css';
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ave-space-1);
+  width: 100%;
+  padding: 5px var(--ave-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--ave-radius-sm);
+  background: transparent;
+  color: var(--ave-text);
+  font-size: var(--ave-font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.effectItem:hover {
+  background: var(--ave-surface-raised);
+  border-color: var(--ave-border-subtle);
+}
+
+.effectItemActive {
+  background: var(--ave-accent);
+  border-color: var(--ave-accent);
+  color: var(--ave-accent-text);
+}
+
+.effectItemActive:hover {
+  background: var(--ave-accent);
+  border-color: var(--ave-accent);
+}
+
+.effectName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.effectTag {
+  font-size: 10px;
+  padding: 1px 4px;
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-sunken);
+  color: var(--ave-text-muted);
+  flex-shrink: 0;
+}
+
+.effectItemActive .effectTag {
+  background: rgb(255 255 255 / 18%);
+  color: var(--ave-accent-text);
+}
+
+.emptyList {
+  padding: var(--ave-space-4);
+  text-align: center;
+  font-size: var(--ave-font-size-sm);
+  color: var(--ave-text-muted);
+}
+
+.stageCol {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--ave-bg);
+}
+
+.stageToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ave-space-2);
+  padding: var(--ave-space-1) var(--ave-space-2);
+  background: var(--ave-surface);
+  border-bottom: 1px solid var(--ave-border);
+  flex-wrap: wrap;
+}
+
+.segGroup {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.segBtn {
+  composes: focusRing from '../../styles/global.module.css';
+  height: 24px;
+  padding: 0 var(--ave-space-2);
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  color: var(--ave-text);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.segBtn:hover {
+  background: var(--ave-surface-overlay);
+}
+
+.segBtnActive {
+  background: var(--ave-accent);
+  border-color: var(--ave-accent);
+  color: var(--ave-accent-text);
+}
+
+.timingReadout {
+  font-size: 11px;
+  color: var(--ave-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.previewViewport {
+  flex: 1 1 auto;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ave-space-3);
+  position: relative;
+}
+
+.previewBox {
+  position: relative;
+  display: inline-flex;
+  box-shadow: var(--ave-shadow-panel);
+  border: 1px solid var(--ave-border-strong);
+  background-color: var(--ave-surface-overlay);
+  background-image:
+    linear-gradient(45deg, var(--ave-surface) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--ave-surface) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--ave-surface) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--ave-surface) 75%);
+  background-size: 16px 16px;
+  background-position:
+    0 0,
+    0 8px,
+    8px -8px,
+    -8px 0;
+  user-select: none;
+  touch-action: none;
+}
+
+.previewCanvas {
+  display: block;
+}
+
+.splitHandle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  transform: translateX(-50%);
+  cursor: ew-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.splitLine {
+  width: 2px;
+  height: 100%;
+  background: var(--ave-text);
+  box-shadow: 0 0 0 1px var(--ave-surface-overlay);
+}
+
+.splitKnob {
+  position: absolute;
+  width: 16px;
+  height: 24px;
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-overlay);
+  border: 1px solid var(--ave-border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: var(--ave-text);
+}
+
+.cornerLabelLeft,
+.cornerLabelRight {
+  position: absolute;
+  top: 6px;
+  padding: 1px 6px;
+  border-radius: var(--ave-radius-sm);
+  background: rgb(35 35 35 / 72%);
+  color: var(--ave-accent-text);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.cornerLabelLeft {
+  left: 6px;
+}
+
+.cornerLabelRight {
+  right: 6px;
+}
+
+.inspector {
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--ave-border);
+  background: var(--ave-surface);
+  min-height: 0;
+}
+
+.inspectorHeader {
+  padding: var(--ave-space-2) var(--ave-space-3);
+  border-bottom: 1px solid var(--ave-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.inspectorTitleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ave-space-1);
+}
+
+.inspectorTitle {
+  font-weight: 600;
+  font-size: var(--ave-font-size);
+  color: var(--ave-text);
+}
+
+.inspectorMeta {
+  font-size: 11px;
+  color: var(--ave-text-muted);
+}
+
+.inspectorBody {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: var(--ave-space-2) var(--ave-space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ave-space-2);
+}
+
+.paramBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.paramHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ave-space-2);
+  font-size: var(--ave-font-size-sm);
+}
+
+.paramLabel {
+  color: var(--ave-text);
+}
+
+.paramValue {
+  color: var(--ave-text-muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+
+.slider {
+  composes: focusRing from '../../styles/global.module.css';
+  width: 100%;
+  accent-color: var(--ave-accent);
+  cursor: pointer;
+}
+
+.boolRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ave-space-2);
+}
+
+.colorRow {
+  display: flex;
+  align-items: center;
+  gap: var(--ave-space-2);
+}
+
+.colorInput {
+  width: 34px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  cursor: pointer;
+}
+
+.separator {
+  height: 1px;
+  background: var(--ave-border-subtle);
+  margin: var(--ave-space-1) 0;
+}
+
+.pointGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--ave-space-1);
+}
+
+.noParams {
+  font-size: var(--ave-font-size-sm);
+  color: var(--ave-text-muted);
+  padding: var(--ave-space-2) 0;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ave-space-3);
+  padding: var(--ave-space-2) var(--ave-space-3);
+  background: var(--ave-surface);
+  border-top: 1px solid var(--ave-border);
+  flex-shrink: 0;
+}
+
+.statusText {
+  font-size: var(--ave-font-size-sm);
+  color: var(--ave-text-muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.errorText {
+  color: var(--ave-danger);
+}
+
+.footerActions {
+  display: flex;
+  align-items: center;
+  gap: var(--ave-space-2);
+  flex-shrink: 0;
+}
+
+.btn,
+.btnPrimary {
+  composes: focusRing from '../../styles/global.module.css';
+  min-height: 28px;
+  padding: 0 var(--ave-space-3);
+  border: 1px solid var(--ave-border);
+  border-radius: var(--ave-radius-sm);
+  background: var(--ave-surface-raised);
+  color: var(--ave-text);
+  font-family: var(--ave-font);
+  font-size: var(--ave-font-size-sm);
+  cursor: pointer;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--ave-surface-overlay);
+}
+
+.btn:active:not(:disabled) {
+  background: var(--ave-surface-sunken);
+}
+
+.btnPrimary {
+  background: var(--ave-accent);
+  border-color: var(--ave-accent);
+  color: var(--ave-accent-text);
+}
+
+.btnPrimary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.btn:disabled,
+.btnPrimary:disabled {
+  color: var(--ave-text-disabled);
+  cursor: not-allowed;
+  opacity: 0.7;
+}

@@ -284,3 +284,89 @@ export async function saveWorkspaceState(json: string): Promise<void> {
   if (!isTauriRuntime()) return
   await invoke('save_workspace_state', { json })
 }
+
+export type GmicEngineStatus = {
+  available: boolean
+  version: string
+}
+
+/** Queries whether the offline G'MIC 4.1.0 CLI filter engine is ready. */
+export async function getGmicEngineStatus(): Promise<GmicEngineStatus> {
+  if (isTauriRuntime()) {
+    try {
+      return await invoke<GmicEngineStatus>('gmic_status')
+    } catch {
+      return { available: false, version: '4.1.0' }
+    }
+  }
+  try {
+    const resp = await fetch('/__ave_gmic/status')
+    if (!resp.ok) return { available: false, version: '4.1.0' }
+    return (await resp.json()) as GmicEngineStatus
+  } catch {
+    return { available: false, version: '4.1.0' }
+  }
+}
+
+function packGmicPayload(
+  width: number,
+  height: number,
+  command: string,
+  args: string,
+  isPreview: boolean,
+  pixels: Uint8ClampedArray,
+): Uint8Array {
+  const headerBytes = new TextEncoder().encode(
+    JSON.stringify({ width, height, command, args, isPreview }),
+  )
+  const out = new Uint8Array(4 + headerBytes.length + pixels.byteLength)
+  const view = new DataView(out.buffer)
+  view.setUint32(0, headerBytes.length, true)
+  out.set(headerBytes, 4)
+  out.set(pixels, 4 + headerBytes.length)
+  return out
+}
+
+/** Runs an external G'MIC filter on raw RGBA pixels and returns the processed RGBA buffer. */
+export async function runGmicFilter(input: {
+  pixels: Uint8ClampedArray
+  width: number
+  height: number
+  command: string
+  args: string
+  isPreview: boolean
+  signal?: AbortSignal
+}): Promise<Uint8ClampedArray> {
+  if (input.signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError')
+  }
+
+  const packed = packGmicPayload(
+    input.width,
+    input.height,
+    input.command,
+    input.args,
+    input.isPreview,
+    input.pixels,
+  )
+
+  if (isTauriRuntime()) {
+    const buf = await invoke<ArrayBuffer>('run_gmic_effect', packed)
+    return new Uint8ClampedArray(buf)
+  }
+
+  const bodyBytes = new Uint8Array(packed.byteLength)
+  bodyBytes.set(packed)
+  const resp = await fetch('/__ave_gmic/run', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: bodyBytes,
+    signal: input.signal,
+  })
+  if (!resp.ok) {
+    const msg = await resp.text()
+    throw new Error(msg || `G'MIC hatası (${resp.status})`)
+  }
+  const arr = await resp.arrayBuffer()
+  return new Uint8ClampedArray(arr)
+}

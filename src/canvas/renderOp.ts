@@ -175,6 +175,22 @@ export function renderLayerOp(
         drawCutoutTransformed(ctx, stampCache, op, op.x, op.y, op.transform)
       }
       return
+
+    case 'apply-effect':
+      if (op.layerId === layerId) {
+        const stamp = getStampCanvas(
+          stampCache,
+          op.cutoutId,
+          op.width,
+          op.height,
+          op.pixels,
+        )
+        ctx.save()
+        ctx.clearRect(0, 0, op.width, op.height)
+        ctx.drawImage(stamp, 0, 0, op.width, op.height)
+        ctx.restore()
+      }
+      return
   }
 }
 
