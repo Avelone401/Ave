@@ -1,4 +1,5 @@
 import * as ort from 'onnxruntime-web'
+import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm?url'
 import { resampleRgbaLanczos, type UpscaleFactor, type UpscaleResult } from '@/domain'
 
 export type AiUpscaleModel = 'ai-anime' | 'ai-photo'
@@ -25,9 +26,9 @@ const sessionCache = new Map<AiUpscaleModel, Promise<ort.InferenceSession>>()
 function configureOrtEnv() {
   if (ortConfigured) return
   ortConfigured = true
-  // Supplying only `{ wasm }` keeps ort's embedded JSEP JS module active and avoids dynamic `.mjs` imports under Vite.
+  // Supplying only `{ wasm }` keeps ort's embedded JSEP JS module active, while Vite resolves the single bundled WASM URL directly from `onnxruntime-web` without duplicating `public/ort/`.
   ort.env.wasm.wasmPaths = {
-    wasm: '/ort/ort-wasm-simd-threaded.jsep.wasm',
+    wasm: ortWasmUrl,
   }
   ort.env.wasm.numThreads = 1
   ort.env.wasm.proxy = false

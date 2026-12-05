@@ -253,7 +253,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     watch: {
-      ignored: ['**/src-tauri/**', '**/public/ort/**', '**/public/models/**'],
+      ignored: ['**/src-tauri/**', '**/public/models/**'],
     },
   },
   resolve: {

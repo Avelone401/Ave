@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "clean:target": "node scripts/clean-tauri-target.mjs",
+    "build:exe": "tauri build && node scripts/clean-tauri-target.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
