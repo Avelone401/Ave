@@ -8,7 +8,7 @@ import {
   type CanvasSurfaceHandle,
 } from '@/canvas'
 import { findEffectById, type EffectBankId, type LastAppliedEffect } from '@/domain'
-import { useHomeStore, useWorkspaceStore } from '@/state'
+import { useDrawingStore, useHomeStore, useWorkspaceStore } from '@/state'
 import { EffectsStudioModal } from '../effects/EffectsStudioModal'
 import { UpscaleModal } from '../effects/UpscaleModal'
 import { LayerIsolationBar } from './LayerIsolationBar'
@@ -107,6 +107,12 @@ export function DrawingView() {
       onPaste: () => canvasRef.current?.pasteClipboard(),
       onDeleteSelection: () => canvasRef.current?.deleteSelection(),
       onInvertSelection: () => canvasRef.current?.invertSelection(),
+      onSelectSubject: () => canvasRef.current?.selectSubject(),
+      onScanObjects: () => {
+        useDrawingStore.getState().setTool('object-select')
+        canvasRef.current?.scanSceneObjects()
+      },
+      onRefineSelection: () => canvasRef.current?.refineSelection(),
       onDeselect: () => canvasRef.current?.applySelectionTransform(),
       onOpenEffectsStudio: handleOpenEffectsStudio,
       onRepeatLastEffect: () => {
@@ -143,6 +149,7 @@ export function DrawingView() {
       onInvert: () => canvasRef.current?.invertSelection(),
       onExpand: () => canvasRef.current?.expandSelection(),
       onContract: () => canvasRef.current?.contractSelection(),
+      onRefineEdge: () => canvasRef.current?.refineSelection(),
       onDefringe: () => canvasRef.current?.defringeActiveLayer(),
       onFlip: () => canvasRef.current?.flipSelection(),
       onApply: () => canvasRef.current?.applySelectionTransform(),
@@ -176,6 +183,8 @@ export function DrawingView() {
               containerRef={workspaceRef}
               onDefringe={() => canvasRef.current?.defringeActiveLayer()}
               onRemoveBackground={() => canvasRef.current?.removeBackgroundActiveLayer()}
+              onSelectSubject={() => canvasRef.current?.selectSubject()}
+              onScanObjects={() => canvasRef.current?.scanSceneObjects()}
             />
             <BrushPanel containerRef={workspaceRef} />
             <SelectionContextPanel containerRef={workspaceRef} actions={selectionActions} />

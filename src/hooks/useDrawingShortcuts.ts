@@ -277,6 +277,11 @@ export function useDrawingShortcuts(actions: DrawingShortcutActions = {}) {
         return
       }
 
+      if (lower === 'o') {
+        setTool('object-select')
+        return
+      }
+
       if (lower === 'c') {
         useWorkspaceStore.getState().togglePanelVisible('color')
         return

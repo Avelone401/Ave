@@ -14,6 +14,8 @@ type ToolPanelProps = {
   containerRef: RefObject<HTMLDivElement | null>
   onDefringe?: () => void
   onRemoveBackground?: () => void
+  onSelectSubject?: () => void
+  onScanObjects?: () => void
 }
 
 function BrushIcon() {
@@ -96,6 +98,30 @@ function WandIcon() {
   )
 }
 
+function ObjectSelectIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect
+        x="2.2"
+        y="2.2"
+        width="11.6"
+        height="11.6"
+        rx="1.6"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeDasharray="2.2 1.6"
+      />
+      <circle cx="8" cy="8" r="2.6" stroke="currentColor" strokeWidth="1.2" />
+      <path
+        d="M8 4.2V5.2M8 10.8V11.8M4.2 8H5.2M10.8 8H11.8"
+        stroke="currentColor"
+        strokeWidth="1.1"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
 function EyedropperIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -114,6 +140,8 @@ export function ToolPanel({
   containerRef,
   onDefringe,
   onRemoveBackground,
+  onSelectSubject,
+  onScanObjects,
 }: ToolPanelProps) {
   const tool = useDrawingStore((state) => state.tool)
   const setTool = useDrawingStore((state) => state.setTool)
@@ -132,6 +160,8 @@ export function ToolPanel({
   const wandDenoise = useDrawingStore((state) => state.wandDenoise)
   const sampleAllLayers = useDrawingStore((state) => state.sampleAllLayers)
   const selectionCombineMode = useDrawingStore((state) => state.selectionCombineMode)
+  const objectSelectSensitivity = useDrawingStore((state) => state.objectSelectSensitivity)
+  const detectedObjects = useDrawingStore((state) => state.detectedObjects)
   const currentColor = useDrawingStore((state) => state.currentColor)
   const setFillTolerance = useDrawingStore((state) => state.setFillTolerance)
   const setWandTolerance = useDrawingStore((state) => state.setWandTolerance)
@@ -141,6 +171,8 @@ export function ToolPanel({
   const setWandDenoise = useDrawingStore((state) => state.setWandDenoise)
   const setSampleAllLayers = useDrawingStore((state) => state.setSampleAllLayers)
   const setSelectionCombineMode = useDrawingStore((state) => state.setSelectionCombineMode)
+  const setObjectSelectSensitivity = useDrawingStore((state) => state.setObjectSelectSensitivity)
+  const clearDetectedObjects = useDrawingStore((state) => state.clearDetectedObjects)
 
   const isDraggingSliderRef = useRef(false)
   const cleanupDragRef = useRef<(() => void) | null>(null)
@@ -180,7 +212,8 @@ export function ToolPanel({
 
   const isBrushOrEraser = tool === 'brush' || tool === 'eraser'
   const isFillOrWand = tool === 'fill' || tool === 'wand'
-  const isSelectionTool = tool === 'select' || tool === 'wand'
+  const isObjectSelect = tool === 'object-select'
+  const isSelectionTool = tool === 'select' || tool === 'wand' || isObjectSelect
   const currentHex = hsvToHex(currentColor)
   const activeTolerance = tool === 'fill' ? fillTolerance : wandTolerance
   const combineModes: Array<{ id: SelectionCombineMode; label: string; hint: string }> = [
@@ -251,6 +284,15 @@ export function ToolPanel({
         title="Benzer Seç (W)"
       >
         <WandIcon />
+      </button>
+      <button
+        type="button"
+        className={`${styles.iconButton} ${tool === 'object-select' ? styles.selected : ''}`}
+        onClick={() => setTool('object-select')}
+        aria-label="Obje Seç (O)"
+        title="Akıllı Obje Seç (O)"
+      >
+        <ObjectSelectIcon />
       </button>
     </div>
   )
@@ -329,6 +371,17 @@ export function ToolPanel({
             <WandIcon />
             <span>Benzer</span>
           </button>
+
+          <button
+            type="button"
+            className={`${styles.toolButton} ${tool === 'object-select' ? styles.selected : ''}`}
+            onClick={() => setTool('object-select')}
+            aria-label="Obje Seç"
+            title="Akıllı Obje Seç (O) · Kutu çiz veya objeye tıkla"
+          >
+            <ObjectSelectIcon />
+            <span>Obje Seç</span>
+          </button>
         </div>
 
         {tool === 'eyedropper' && (
@@ -399,6 +452,80 @@ export function ToolPanel({
               ))}
             </div>
           </>
+        )}
+
+        {isObjectSelect && (
+          <div className={styles.sizeSection}>
+            <div className={styles.sizeHeader}>
+              <span className={styles.sizeLabel}>Hassasiyet</span>
+              <span className={styles.sizeValue}>{objectSelectSensitivity}</span>
+            </div>
+            <input
+              type="range"
+              className={styles.sizeSlider}
+              min={0}
+              max={100}
+              step={1}
+              value={objectSelectSensitivity}
+              aria-label="Obje algılama hassasiyeti"
+              onChange={(event) => setObjectSelectSensitivity(Number(event.target.value))}
+            />
+
+            <div className={styles.optionRow}>
+              <span className={styles.sizeLabel}>Referans</span>
+              <button
+                type="button"
+                className={`${styles.optionToggle} ${sampleAllLayers ? styles.selected : ''}`}
+                aria-pressed={sampleAllLayers}
+                onClick={() => setSampleAllLayers(!sampleAllLayers)}
+              >
+                {sampleAllLayers ? 'Tümü' : 'Aktif'}
+              </button>
+            </div>
+
+            <div className={styles.wandActionStack}>
+              {onSelectSubject && (
+                <button
+                  type="button"
+                  className={styles.wandActionButton}
+                  title="Sahnedeki ana özneyi otomatik tanı ve seç"
+                  onClick={onSelectSubject}
+                >
+                  Özneyi Seç
+                </button>
+              )}
+              {onScanObjects && (
+                <button
+                  type="button"
+                  className={`${styles.wandActionButton} ${
+                    detectedObjects.length > 0 ? styles.selected : ''
+                  }`}
+                  title="Sahnedeki tüm bağımsız objeleri tara; tek tıkla seç"
+                  onClick={() => {
+                    if (detectedObjects.length > 0) {
+                      clearDetectedObjects()
+                    } else {
+                      onScanObjects()
+                    }
+                  }}
+                >
+                  {detectedObjects.length > 0
+                    ? `Taramayı Kapat (${detectedObjects.length})`
+                    : 'Objeleri Tara'}
+                </button>
+              )}
+              {onRemoveBackground && (
+                <button
+                  type="button"
+                  className={styles.wandActionButton}
+                  title="Kenar renginden arka planı otomatik kaldır ve saçağı temizle"
+                  onClick={onRemoveBackground}
+                >
+                  Arka Plan Sil
+                </button>
+              )}
+            </div>
+          </div>
         )}
 
         {isFillOrWand && (
@@ -497,8 +624,18 @@ export function ToolPanel({
                       ))}
                     </div>
                   </div>
-                  {(onDefringe || onRemoveBackground) && (
+                  {(onSelectSubject || onDefringe || onRemoveBackground) && (
                     <div className={styles.wandActionStack}>
+                      {onSelectSubject && (
+                        <button
+                          type="button"
+                          className={styles.wandActionButton}
+                          title="Sahnedeki ana özneyi otomatik tanı ve seç"
+                          onClick={onSelectSubject}
+                        >
+                          Özneyi Seç
+                        </button>
+                      )}
                       {onDefringe && (
                         <button
                           type="button"

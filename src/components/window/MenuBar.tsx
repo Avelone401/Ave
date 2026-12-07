@@ -23,6 +23,9 @@ export type DrawingMenuActions = {
   onPaste: () => void
   onDeleteSelection: () => void
   onInvertSelection: () => void
+  onSelectSubject?: () => void
+  onScanObjects?: () => void
+  onRefineSelection?: () => void
   onDeselect: () => void
   onOpenEffectsStudio: (opts?: {
     bankId?: EffectBankId
@@ -248,6 +251,34 @@ export function MenuBar({ actions, onOpenDialog }: MenuBarProps) {
           onSelect: actions.onDeleteSelection,
         },
         { type: 'divider' },
+        ...(actions.onSelectSubject
+          ? [
+              {
+                type: 'item' as const,
+                label: 'Özneyi Seç (Otomatik)',
+                onSelect: actions.onSelectSubject,
+              },
+            ]
+          : []),
+        ...(actions.onScanObjects
+          ? [
+              {
+                type: 'item' as const,
+                label: 'Objeleri Tara',
+                onSelect: actions.onScanObjects,
+              },
+            ]
+          : []),
+        ...(actions.onRefineSelection
+          ? [
+              {
+                type: 'item' as const,
+                label: 'Seçim Kenarını İyileştir',
+                disabled: !hasSelection,
+                onSelect: actions.onRefineSelection,
+              },
+            ]
+          : []),
         {
           type: 'item',
           label: 'Seçimi Ters Çevir',

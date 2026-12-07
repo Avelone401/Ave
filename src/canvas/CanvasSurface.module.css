@@ -188,3 +188,65 @@
   box-shadow: var(--ave-shadow-panel);
   white-space: nowrap;
 }
+
+.objectSelectBoxFill {
+  fill: rgb(59 130 246 / 14%);
+  stroke: none;
+}
+
+.objectSelectBoxStroke {
+  fill: none;
+  stroke: #3b82f6;
+  stroke-width: 1.5;
+  stroke-dasharray: 5 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.detectedObjectFill {
+  fill: rgb(59 130 246 / 16%);
+  stroke: rgb(59 130 246 / 75%);
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+
+.detectedObjectFillHovered {
+  fill: rgb(59 130 246 / 34%);
+  stroke: #60a5fa;
+  stroke-width: 2.2;
+  vector-effect: non-scaling-stroke;
+}
+
+.detectedObjectBox {
+  fill: none;
+  stroke: rgb(255 255 255 / 55%);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.detectedObjectBoxHovered {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.detectedObjectBadge {
+  fill: rgb(24 24 27 / 82%);
+  stroke: rgb(96 165 250 / 85%);
+  stroke-width: 1.2;
+}
+
+.detectedObjectBadgeHovered {
+  fill: #2563eb;
+  stroke: #ffffff;
+  stroke-width: 1.4;
+}
+
+.detectedObjectLabel {
+  fill: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: system-ui, -apple-system, sans-serif;
+}

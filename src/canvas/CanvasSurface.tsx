@@ -23,6 +23,7 @@ import {
   computeTransformBoxGeometry,
   createRectPolygon,
   defringeRgbaEdges,
+  detectSceneObjects,
   extractDocumentNameFromPath,
   findEffectById,
   findOpaqueBounds,
@@ -35,8 +36,12 @@ import {
   isIdentityTransform,
   morphSelectionMask,
   pointInSelectionBounds,
+  refineSelectionMask,
   removeBackgroundBorderSeeds,
   runLocalEffect,
+  selectMainSubject,
+  selectObjectAtPoint,
+  selectObjectInBox,
   simplifyPolygon,
   traceRgbaToSvg,
   unionLayerRects,
@@ -236,6 +241,9 @@ export type CanvasSurfaceHandle = {
   mergeActiveLayerDown: () => void
   defringeActiveLayer: (radius?: number) => void
   removeBackgroundActiveLayer: () => void
+  selectSubject: () => void
+  scanSceneObjects: () => number
+  refineSelection: () => void
   captureThumbnailDataUrl: (maxSize?: number) => string | null
   captureEffectTarget: (layerId?: string) => CapturedEffectTarget | null
   setEffectPreview: (
@@ -295,6 +303,9 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     const [activeDragKind, setActiveDragKind] = useState<'move' | 'handle' | 'rotate' | null>(
       null,
     )
+    const objectBoxRef = useRef<{ startX: number; startY: number; currX: number; currY: number } | null>(null)
+    const [liveObjectBox, setLiveObjectBox] = useState<SelectionBounds | null>(null)
+    const [hoveredObjectId, setHoveredObjectId] = useState<string | null>(null)
 
     const ops = useDrawingStore((state) => state.ops)
     const pendingBake = useDrawingStore((state) => state.pendingBake)
@@ -302,6 +313,7 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
     const isolatedLayerId = useDrawingStore((state) => state.isolatedLayerId)
     const isolationBackdrop = useDrawingStore((state) => state.isolationBackdrop)
     const selection = useDrawingStore((state) => state.selection)
+    const detectedObjects = useDrawingStore((state) => state.detectedObjects)
     const view = useDrawingStore((state) => state.view)
     const tool = useDrawingStore((state) => state.tool)
     const activeBrushId = useDrawingStore((state) => state.activeBrushId)
@@ -1647,6 +1659,66 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         return
       }
 
+      if (store.tool === 'object-select') {
+        const w = store.documentWidth
+        const h = store.documentHeight
+
+        // If the user clicked directly on a scanned scene object, select it immediately
+        if (store.detectedObjects.length > 0) {
+          const hitObj = store.detectedObjects.find((obj) => {
+            const { x, y, width: bw, height: bh } = obj.bounds
+            if (
+              canvasPt.x < x ||
+              canvasPt.x >= x + bw ||
+              canvasPt.y < y ||
+              canvasPt.y >= y + bh
+            ) {
+              return false
+            }
+            const lx = Math.floor(canvasPt.x - obj.mask.x)
+            const ly = Math.floor(canvasPt.y - obj.mask.y)
+            if (lx < 0 || ly < 0 || lx >= obj.mask.width || ly >= obj.mask.height) return false
+            return obj.mask.data[ly * obj.mask.width + lx] !== 0
+          })
+          if (hitObj) {
+            const baseMask =
+              activeSel &&
+              effectiveCombineMode !== 'replace' &&
+              isIdentityTransform(activeSel.transform)
+                ? selectionToMask(activeSel, w, h)
+                : null
+            if (activeSel && !baseMask) {
+              commitPendingSelectionTransform()
+              store.clearSelection()
+            }
+            const finalMask =
+              baseMask && effectiveCombineMode !== 'replace'
+                ? combineSelectionMasks(baseMask, hitObj.mask, effectiveCombineMode)
+                : effectiveCombineMode === 'subtract'
+                  ? null
+                  : hitObj.mask
+            applyMaskSelection(finalMask, activeLayer.id)
+            if (effectiveCombineMode === 'replace') {
+              store.clearDetectedObjects()
+              setHoveredObjectId(null)
+            }
+            return
+          }
+        }
+
+        event.currentTarget.setPointerCapture(event.pointerId)
+        activePointerIdRef.current = event.pointerId
+        activeCombineModeRef.current = effectiveCombineMode
+        objectBoxRef.current = {
+          startX: canvasPt.x,
+          startY: canvasPt.y,
+          currX: canvasPt.x,
+          currY: canvasPt.y,
+        }
+        setLiveObjectBox({ x: canvasPt.x, y: canvasPt.y, width: 0, height: 0 })
+        return
+      }
+
       // Drawing with brush or eraser commits any pending selection transform first.
       if (activeSel) {
         commitPendingSelectionTransform()
@@ -1753,9 +1825,34 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
           )
           const nextCursor = getTransformCursor(hit, sel.transform.rotation)
           if (nextCursor !== hoverCursor) setHoverCursor(nextCursor)
+        } else if (store.tool === 'object-select' && store.detectedObjects.length > 0) {
+          const pt = screenToCanvasPoint(event.clientX, event.clientY)
+          const hit = store.detectedObjects.find((obj) => {
+            const { x, y, width: bw, height: bh } = obj.bounds
+            if (pt.x < x || pt.x >= x + bw || pt.y < y || pt.y >= y + bh) return false
+            const lx = Math.floor(pt.x - obj.mask.x)
+            const ly = Math.floor(pt.y - obj.mask.y)
+            if (lx < 0 || ly < 0 || lx >= obj.mask.width || ly >= obj.mask.height) return false
+            return obj.mask.data[ly * obj.mask.width + lx] !== 0
+          })
+          const nextId = hit ? hit.id : null
+          if (nextId !== hoveredObjectId) setHoveredObjectId(nextId)
+          if (hoverCursor) setHoverCursor('')
         } else if (hoverCursor) {
           setHoverCursor('')
         }
+        return
+      }
+
+      if (objectBoxRef.current) {
+        const pt = screenToCanvasPoint(event.clientX, event.clientY)
+        objectBoxRef.current.currX = pt.x
+        objectBoxRef.current.currY = pt.y
+        const x = Math.min(objectBoxRef.current.startX, pt.x)
+        const y = Math.min(objectBoxRef.current.startY, pt.y)
+        const width = Math.abs(pt.x - objectBoxRef.current.startX)
+        const height = Math.abs(pt.y - objectBoxRef.current.startY)
+        setLiveObjectBox({ x, y, width, height })
         return
       }
 
@@ -1831,6 +1928,70 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
       if (useDrawingStore.getState().tool === 'eyedropper') {
         const ds = useDrawingStore.getState()
         ds.recordRecentColor(hsvToHex(ds.currentColor))
+        return
+      }
+
+      if (objectBoxRef.current) {
+        const rawBox = objectBoxRef.current
+        objectBoxRef.current = null
+        setLiveObjectBox(null)
+
+        const combineMode = activeCombineModeRef.current
+        activeCombineModeRef.current = 'replace'
+
+        const store = useDrawingStore.getState()
+        const activeLayer = store.layers.find((l) => l.id === store.activeLayerId)
+        if (!activeLayer || !activeLayer.visible || activeLayer.locked) return
+
+        const w = store.documentWidth
+        const h = store.documentHeight
+        const activeSel = store.selection
+        const baseMask =
+          activeSel &&
+          combineMode !== 'replace' &&
+          isIdentityTransform(activeSel.transform)
+            ? selectionToMask(activeSel, w, h)
+            : null
+
+        if (activeSel && !baseMask) {
+          commitPendingSelectionTransform()
+          store.clearSelection()
+        }
+
+        const pixels = sampleLogicalPixels(store.sampleAllLayers, activeLayer.id, w, h)
+        const boxX = Math.min(rawBox.startX, rawBox.currX)
+        const boxY = Math.min(rawBox.startY, rawBox.currY)
+        const boxW = Math.abs(rawBox.currX - rawBox.startX)
+        const boxH = Math.abs(rawBox.currY - rawBox.startY)
+
+        const incomingMask =
+          boxW >= 8 && boxH >= 8
+            ? selectObjectInBox(
+                pixels,
+                w,
+                h,
+                { x: boxX, y: boxY, width: boxW, height: boxH },
+                { sensitivity: store.objectSelectSensitivity, refineRadius: 2 },
+              )
+            : selectObjectAtPoint(
+                pixels,
+                w,
+                h,
+                Math.floor(rawBox.startX),
+                Math.floor(rawBox.startY),
+                { sensitivity: store.objectSelectSensitivity, refineRadius: 2 },
+              )
+
+        if (!incomingMask) return
+
+        const finalMask =
+          baseMask && combineMode !== 'replace'
+            ? combineSelectionMasks(baseMask, incomingMask, combineMode)
+            : combineMode === 'subtract'
+              ? null
+              : incomingMask
+
+        applyMaskSelection(finalMask, activeLayer.id)
         return
       }
 
@@ -2331,6 +2492,70 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
             offsetY: full.y,
           })
           compositeAllLayers()
+        },
+        selectSubject: () => {
+          commitPendingSelectionTransform()
+          rebuildLayerBuffersAndComposite()
+          const state = useDrawingStore.getState()
+          const activeLayer = state.layers.find((l) => l.id === state.activeLayerId)
+          if (!activeLayer || !activeLayer.visible) return
+
+          const w = state.documentWidth
+          const h = state.documentHeight
+          const pixels = sampleLogicalPixels(state.sampleAllLayers, activeLayer.id, w, h)
+          const subjectMask = selectMainSubject(pixels, w, h, {
+            sensitivity: state.objectSelectSensitivity,
+          })
+          if (!subjectMask) return
+
+          const combineMode = state.selectionCombineMode
+          const baseMask =
+            state.selection &&
+            combineMode !== 'replace' &&
+            isIdentityTransform(state.selection.transform)
+              ? selectionToMask(state.selection, w, h)
+              : null
+
+          const finalMask =
+            baseMask && combineMode !== 'replace'
+              ? combineSelectionMasks(baseMask, subjectMask, combineMode)
+              : combineMode === 'subtract'
+                ? null
+                : subjectMask
+
+          state.clearDetectedObjects()
+          applyMaskSelection(finalMask, activeLayer.id)
+        },
+        scanSceneObjects: () => {
+          commitPendingSelectionTransform()
+          rebuildLayerBuffersAndComposite()
+          const state = useDrawingStore.getState()
+          const activeLayer = state.layers.find((l) => l.id === state.activeLayerId)
+          if (!activeLayer || !activeLayer.visible) return 0
+
+          const w = state.documentWidth
+          const h = state.documentHeight
+          const pixels = sampleLogicalPixels(state.sampleAllLayers, activeLayer.id, w, h)
+          const found = detectSceneObjects(pixels, w, h, {
+            maxObjects: 10,
+            sensitivity: state.objectSelectSensitivity,
+          })
+          state.setDetectedObjects(found)
+          return found.length
+        },
+        refineSelection: () => {
+          const state = useDrawingStore.getState()
+          const sel = state.selection
+          if (!sel || !isIdentityTransform(sel.transform)) return
+          rebuildLayerBuffersAndComposite()
+          const w = state.documentWidth
+          const h = state.documentHeight
+          const mask = selectionToMask(sel, w, h)
+          if (!mask) return
+          const pixels = sampleLogicalPixels(state.sampleAllLayers, sel.layerId, w, h)
+          const refined = refineSelectionMask(pixels, w, h, mask, 3)
+          if (!refined) return
+          applyMaskSelection(refined, sel.layerId)
         },
         exportPng: () => {
           const committed = committedCanvasRef.current
@@ -2898,12 +3123,86 @@ export const CanvasSurface = forwardRef<CanvasSurfaceHandle, CanvasSurfaceProps>
         >
           <canvas ref={committedCanvasRef} className={styles.canvas} />
 
-          {(liveLassoPath || selectionSvg) && (
+          {(liveLassoPath || liveObjectBox || detectedObjects.length > 0 || selectionSvg) && (
             <svg
               className={styles.selectionOverlay}
               viewBox={`0 0 ${docWidth} ${docHeight}`}
               aria-hidden="true"
             >
+              {detectedObjects.length > 0 &&
+                detectedObjects.map((obj) => {
+                  const isHovered = hoveredObjectId === obj.id
+                  const badgeScale = 1 / Math.max(0.2, view.scale)
+                  return (
+                    <g key={obj.id} data-testid={`detected-object-${obj.index}`}>
+                      {obj.outlinePath && (
+                        <path
+                          d={obj.outlinePath}
+                          className={
+                            isHovered
+                              ? styles.detectedObjectFillHovered
+                              : styles.detectedObjectFill
+                          }
+                        />
+                      )}
+                      <rect
+                        x={obj.bounds.x}
+                        y={obj.bounds.y}
+                        width={obj.bounds.width}
+                        height={obj.bounds.height}
+                        className={
+                          isHovered
+                            ? styles.detectedObjectBoxHovered
+                            : styles.detectedObjectBox
+                        }
+                      />
+                      <g
+                        transform={`translate(${obj.centroid.x}, ${obj.centroid.y}) scale(${badgeScale})`}
+                      >
+                        <rect
+                          x={-13}
+                          y={-10}
+                          width={26}
+                          height={20}
+                          rx={10}
+                          className={
+                            isHovered
+                              ? styles.detectedObjectBadgeHovered
+                              : styles.detectedObjectBadge
+                          }
+                        />
+                        <text
+                          x={0}
+                          y={4}
+                          textAnchor="middle"
+                          className={styles.detectedObjectLabel}
+                        >
+                          #{obj.index}
+                        </text>
+                      </g>
+                    </g>
+                  )
+                })}
+
+              {liveObjectBox && liveObjectBox.width > 1 && liveObjectBox.height > 1 && (
+                <>
+                  <rect
+                    x={liveObjectBox.x}
+                    y={liveObjectBox.y}
+                    width={liveObjectBox.width}
+                    height={liveObjectBox.height}
+                    className={styles.objectSelectBoxFill}
+                  />
+                  <rect
+                    x={liveObjectBox.x}
+                    y={liveObjectBox.y}
+                    width={liveObjectBox.width}
+                    height={liveObjectBox.height}
+                    className={styles.objectSelectBoxStroke}
+                  />
+                </>
+              )}
+
               {liveLassoPath && (
                 <>
                   <polyline points={livePointsAttr} className={styles.lassoBase} />

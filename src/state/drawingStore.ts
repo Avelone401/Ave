@@ -29,6 +29,7 @@ import {
   type CanvasOp,
   type CutoutPayload,
   type DeleteLayerOp,
+  type DetectedObject,
   type HsvColor,
   type Layer,
   type LoadedLayerBitmap,
@@ -150,6 +151,8 @@ type DrawingState = {
   wandDenoise: boolean
   sampleAllLayers: boolean
   selectionCombineMode: SelectionCombineMode
+  objectSelectSensitivity: number
+  detectedObjects: DetectedObject[]
   sizePreviewVisible: boolean
   sizePreviewToken: number
   // Bumped by reset()/loadDocument() so the canvas layer can notice a fresh
@@ -174,6 +177,9 @@ type DrawingActions = {
   setWandDenoise: (enabled: boolean) => void
   setSampleAllLayers: (enabled: boolean) => void
   setSelectionCombineMode: (mode: SelectionCombineMode) => void
+  setObjectSelectSensitivity: (sensitivity: number) => void
+  setDetectedObjects: (objects: DetectedObject[]) => void
+  clearDetectedObjects: () => void
   setLayerThumbnails: (thumbs: Record<string, string>) => void
   hydrateBrushPreset: (id?: BrushKind) => void
   pickColor: (hsv: HsvColor) => void
@@ -267,11 +273,17 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
   wandDenoise: false,
   sampleAllLayers: false,
   selectionCombineMode: 'replace',
+  objectSelectSensitivity: 50,
+  detectedObjects: [],
   sizePreviewVisible: false,
   sizePreviewToken: 0,
   resetToken: 0,
 
-  setTool: (tool) => set({ tool }),
+  setTool: (tool) =>
+    set((state) => ({
+      tool,
+      detectedObjects: tool === 'object-select' ? state.detectedObjects : [],
+    })),
 
   selectBrushPreset: (id) =>
     set((state) => {
@@ -350,6 +362,13 @@ export const useDrawingStore = create<DrawingStore>()((set, get) => ({
   setSampleAllLayers: (enabled) => set({ sampleAllLayers: Boolean(enabled) }),
 
   setSelectionCombineMode: (mode) => set({ selectionCombineMode: mode }),
+
+  setObjectSelectSensitivity: (sensitivity) =>
+    set({ objectSelectSensitivity: clamp(Math.round(sensitivity), 0, 100) }),
+
+  setDetectedObjects: (objects) => set({ detectedObjects: objects }),
+
+  clearDetectedObjects: () => set({ detectedObjects: [] }),
 
   setLayerThumbnails: (thumbs) => set({ layerThumbnails: thumbs }),
 

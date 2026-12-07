@@ -87,6 +87,14 @@ export {
 } from './floodFill'
 export type { BackgroundRemovalOptions, BackgroundRemovalResult } from './backgroundRemoval'
 export { removeBackgroundBorderSeeds } from './backgroundRemoval'
+export type { SmartSelectOptions, DetectedObject } from './objectSelection'
+export {
+  selectObjectInBox,
+  selectObjectAtPoint,
+  selectMainSubject,
+  detectSceneObjects,
+  refineSelectionMask,
+} from './objectSelection'
 export {
   DEFAULT_SELECTION_TRANSFORM,
   isIdentityTransform,

@@ -17,6 +17,7 @@ export type SelectionContextActions = {
   onInvert: () => void
   onExpand: () => void
   onContract: () => void
+  onRefineEdge?: () => void
   onDefringe: () => void
   onFlip: () => void
   onApply: () => void
@@ -507,6 +508,17 @@ export function SelectionContextPanel({
               <span>Genişlet +1</span>
             </button>
           </div>
+          {actions.onRefineEdge && (
+            <button
+              type="button"
+              className={`${styles.actionButton} ${styles.refineButton}`}
+              disabled={isTransformed}
+              onClick={actions.onRefineEdge}
+              title="Seçim kenarlarını gerçek görüntü sınırlarına akıllıca kilitle ve pürüzsüzleştir"
+            >
+              <span>Kenarı İyileştir</span>
+            </button>
+          )}
           <button
             type="button"
             className={`${styles.actionButton} ${styles.refineButton}`}
