@@ -102,9 +102,27 @@ function aveGmicDevPlugin(): Plugin {
           const inPath = path.join(os.tmpdir(), `ave_dev_gmic_${process.pid}_${seq}.in.rgba`)
           const outPath = path.join(os.tmpdir(), `ave_dev_gmic_${process.pid}_${seq}.out.rgba`)
 
+          const safeRemove = (filePath: string) => {
+            try {
+              fs.rmSync(filePath, { force: true })
+            } catch {
+              // On Windows, gmic.exe may briefly keep a handle open right after kill().
+              setTimeout(() => {
+                try {
+                  fs.rmSync(filePath, { force: true })
+                } catch {
+                  // Ignore lingering temp file; OS tmpdir cleanup will reclaim it.
+                }
+              }, 200)
+            }
+          }
+
+          let cleanedUp = false
           const cleanup = () => {
-            fs.rmSync(inPath, { force: true })
-            fs.rmSync(outPath, { force: true })
+            if (cleanedUp) return
+            cleanedUp = true
+            safeRemove(inPath)
+            safeRemove(outPath)
           }
 
           try {
@@ -166,7 +184,7 @@ function aveGmicDevPlugin(): Plugin {
             } catch {
               // ignore
             }
-            cleanup()
+            setTimeout(cleanup, 120)
             if (!res.writableEnded) {
               res.statusCode = 504
               res.end("G'MIC işlemi zaman aşımına uğradı")
@@ -182,9 +200,11 @@ function aveGmicDevPlugin(): Plugin {
               } catch {
                 // ignore
               }
-              cleanup()
+              setTimeout(cleanup, 120)
             }
           }
+
+          child.once('close', cleanup)
 
           req.on('aborted', abortInFlight)
           res.on('close', () => {

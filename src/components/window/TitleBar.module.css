@@ -1,6 +1,6 @@
 .titleBar {
   display: grid;
-  grid-template-columns: auto minmax(48px, 1fr) auto;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--ave-space-1);
   height: var(--ave-titlebar-height);
@@ -136,6 +136,16 @@
 
   .controlButton {
     width: 36px;
+  }
+}
+
+@media (max-width: 720px) {
+  .documentTitle {
+    display: none;
+  }
+
+  .dragFill {
+    min-width: 0;
   }
 }
 

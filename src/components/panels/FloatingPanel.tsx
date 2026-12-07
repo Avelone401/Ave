@@ -66,6 +66,9 @@ export function FloatingPanel({
   children,
 }: FloatingPanelProps) {
   const panel = useWorkspaceStore((state) => state.panels[id])
+  const layersPanel = useWorkspaceStore((state) => state.panels.layers)
+  const colorPanel = useWorkspaceStore((state) => state.panels.color)
+  const quickMenuPanel = useWorkspaceStore((state) => state.panels['quick-menu'])
   const cyclePanelMode = useWorkspaceStore((state) => state.cyclePanelMode)
   const setPanelMode = useWorkspaceStore((state) => state.setPanelMode)
   const movePanel = useWorkspaceStore((state) => state.movePanel)
@@ -262,18 +265,42 @@ export function FloatingPanel({
   const ch = containerBounds.height
   const isCompactHeight = ch > 0 && ch < 740
 
+  const layersAutoAnchored = layersPanel.x < 0 || layersPanel.y < 0
+  const colorAutoAnchored = colorPanel.x < 0 || colorPanel.y < 0
+  const quickMenuAutoAnchored = quickMenuPanel.x < 0 || quickMenuPanel.y < 0
+  const liftColorAboveQuickMenu =
+    cw > 0 &&
+    cw < 680 &&
+    colorAutoAnchored &&
+    quickMenuAutoAnchored &&
+    quickMenuPanel.mode !== 'hidden'
+  const bottomRightReserve = liftColorAboveQuickMenu ? 60 : 16
+
   let adaptiveMaxHeight: string | undefined
   if (orientation === 'vertical' && !isSmall && ch > 0) {
     if (anchorClass && defaultAnchor === 'top-right') {
-      const cap = isCompactHeight ? Math.max(150, Math.floor(ch * 0.37)) : ch - 32
+      const available = Math.max(240, ch - (16 + bottomRightReserve + 12))
+      let cap = ch - 32
+      if (colorAutoAnchored && colorPanel.mode === 'normal') {
+        cap = Math.max(150, Math.floor(available * 0.44))
+      } else if (colorAutoAnchored && colorPanel.mode === 'small') {
+        cap = Math.max(150, ch - bottomRightReserve - 80)
+      }
       adaptiveMaxHeight = `${cap}px`
     } else if (anchorClass && defaultAnchor === 'bottom-right') {
-      const cap = isCompactHeight ? Math.max(170, Math.floor(ch * 0.56)) : ch - 32
+      const available = Math.max(240, ch - (16 + bottomRightReserve + 12))
+      let cap = ch - 16 - bottomRightReserve
+      if (layersAutoAnchored && layersPanel.mode === 'normal') {
+        cap = Math.max(170, Math.floor(available * 0.56))
+      } else if (layersAutoAnchored && layersPanel.mode === 'small') {
+        cap = Math.max(170, ch - bottomRightReserve - 80)
+      }
       adaptiveMaxHeight = `${cap}px`
     } else if (!anchorClass) {
+      const isDefaultBrushesY = id === 'brushes' && (panel.y === 380 || panel.y === 420)
       const baseTop =
-        id === 'brushes' && panel.y === 380 && isCompactHeight
-          ? Math.min(380, Math.max(204, Math.round(ch * 0.37)))
+        isDefaultBrushesY && isCompactHeight
+          ? Math.min(panel.y, Math.max(204, Math.round(ch * 0.37)))
           : Math.max(8, panel.y)
       const clampedTop = Math.min(baseTop, Math.max(8, ch - 120))
       adaptiveMaxHeight = `${Math.max(120, ch - clampedTop - 12)}px`
@@ -291,12 +318,33 @@ export function FloatingPanel({
 
   let positionStyle: React.CSSProperties | undefined
   if (anchorClass) {
-    positionStyle = sizeStyle
+    if (defaultAnchor === 'bottom-right' && liftColorAboveQuickMenu) {
+      positionStyle = {
+        bottom: `${bottomRightReserve}px`,
+        ...sizeStyle,
+      }
+    } else if (
+      defaultAnchor === 'bottom-center' &&
+      cw >= 680 &&
+      cw < 880 &&
+      colorAutoAnchored &&
+      colorPanel.mode === 'normal'
+    ) {
+      // Shift bottom-center Quick Menu left of the Color panel on mid-narrow viewports.
+      positionStyle = {
+        left: '16px',
+        transform: 'none',
+        ...sizeStyle,
+      }
+    } else {
+      positionStyle = sizeStyle
+    }
   } else {
     const rawX = Math.max(8, panel.x)
+    const isDefaultBrushesY = id === 'brushes' && (panel.y === 380 || panel.y === 420)
     const rawY =
-      id === 'brushes' && panel.y === 380 && isCompactHeight
-        ? Math.min(380, Math.max(204, Math.round(ch * 0.37)))
+      isDefaultBrushesY && isCompactHeight
+        ? Math.min(panel.y, Math.max(204, Math.round(ch * 0.37)))
         : Math.max(8, panel.y)
     const clampedX = cw > 0 ? clamp(rawX, 8, Math.max(8, cw - measuredWidth - 8)) : rawX
     const clampedY = ch > 0 ? clamp(rawY, 8, Math.max(8, ch - (isSmall ? 64 : 120))) : rawY
